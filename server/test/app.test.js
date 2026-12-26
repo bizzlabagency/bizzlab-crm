@@ -11,7 +11,11 @@ import '../src/db/mongoose.js';
 import { errorHandler } from '../src/middleware/errors.js';
 import { validate } from '../src/middleware/validate.js';
 
-const env = loadEnv({ NODE_ENV: 'test', MONGODB_URI: 'mongodb://localhost/test' });
+const env = loadEnv({
+  NODE_ENV: 'test',
+  MONGODB_URI: 'mongodb://127.0.0.1:27017/bizzlab_test',
+  SESSION_SECRET: 'bizzlab-test-only-secret-do-not-use-in-production-123456',
+}); 
 const logger = pino({ level: 'silent' });
 const build = (ready = true, overrides = {}) =>
   createApp({ env: { ...env, ...overrides }, logger, isReady: async () => ready });

@@ -12,6 +12,10 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'silent']).default('info'),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
+  SESSION_SECRET: z.string().min(32, 'minimal 32 karakter acak'),
+  ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().min(1).max(60).default(15),
+  SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
 });
 
 export function loadEnv(source = process.env) {

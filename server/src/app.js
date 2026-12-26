@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
+import { csrfProtection } from './middleware/csrf.js';
 import { errorHandler, notFound } from './middleware/errors.js';
+import { authRouter } from './routes/auth.js';
 import { healthRouter } from './routes/health.js';
 import { AppError } from './utils/app-error.js';
 
@@ -37,7 +40,11 @@ export function createApp({ env, logger, isReady }) {
   }));
   app.use(express.json({ limit: '100kb' }));
 
-  // Route modul dipasang di sini pada fase berikutnya: app.use('/api/v1/...', ...)
+  app.use('/api', csrfProtection(env));
+  app.use(cookieParser());
+
+  app.use('/api/v1/auth', authRouter({ env }));
+  // Route modul berikutnya dipasang di sini.
 
   app.use(notFound);
   app.use(errorHandler);
