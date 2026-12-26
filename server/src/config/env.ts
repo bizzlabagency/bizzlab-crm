@@ -1,3 +1,4 @@
+
 import { z } from 'zod';
 
 const schema = z.object({
@@ -18,12 +19,21 @@ const schema = z.object({
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
 });
 
-export function loadEnv(source = process.env) {
+export type AppEnv = z.infer<typeof schema>;
+
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   const result = schema.safeParse(source);
+
   if (!result.success) {
     // Hanya nama variabel dan alasan, tanpa nilai, agar secret tidak masuk log.
-    const issues = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
-    throw new Error(`Konfigurasi environment tidak valid:\n- ${issues.join('\n- ')}`);
+    const issues = result.error.issues.map(
+      (i) => `${i.path.join('.')}: ${i.message}`
+    );
+
+    throw new Error(
+      `Konfigurasi environment tidak valid:\n- ${issues.join('\n- ')}`
+    );
   }
+
   return Object.freeze(result.data);
 }
