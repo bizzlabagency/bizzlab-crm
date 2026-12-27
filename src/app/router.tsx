@@ -6,6 +6,9 @@ import { ModulePage } from '@/app/pages/ModulePage';
 import { GuestOnly, RequireAuth } from '@/features/auth/guards';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { RegisterPage } from '@/features/auth/pages/RegisterPage';
+import { AcceptInvitePage } from '@/features/workspace/pages/AcceptInvitePage';
+import { MembersPage } from '@/features/workspace/pages/MembersPage';
+import { WorkspaceGate } from '@/features/workspace/WorkspaceGate';
 import { AppLayout } from '@/layouts/AppLayout';
 import { AuthLayout } from '@/layouts/AuthLayout';
 
@@ -17,9 +20,13 @@ export const router = createBrowserRouter([
         Component: RequireAuth,
         children: [
           {
+            Component: WorkspaceGate,
+            children: [
+          {
             Component: AppLayout,
             children: [
               { path: '/', Component: HomePage },
+              { path: '/members', Component: MembersPage },
               {
                 path: '/prospects',
                 element: (
@@ -52,8 +59,11 @@ export const router = createBrowserRouter([
               },
             ],
           },
+            ],
+          },
         ],
       },
+      { path: '/invite', Component: AcceptInvitePage },
       {
         Component: GuestOnly,
         children: [

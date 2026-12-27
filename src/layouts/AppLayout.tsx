@@ -5,6 +5,7 @@ import { NavLink, Outlet } from 'react-router';
 
 import { LogoutButton } from '@/features/auth/components/LogoutButton';
 import { currentUserQuery } from '@/features/auth/queries';
+import { WorkspaceSwitcher } from '@/features/workspace/WorkspaceSwitcher';
 import { navigation } from '@/layouts/navigation';
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
@@ -81,7 +82,9 @@ export function AppLayout() {
         >
           <Menu size={22} aria-hidden />
         </button>
-        <p className="ml-auto truncate text-sm font-medium">{user?.name}</p>
+        <WorkspaceSwitcher />
+        <p className="ml-auto hidden truncate text-sm font-medium sm:block">{user?.name}</p>
+        <span className="ml-auto sm:hidden" />
         <LogoutButton />
       </header>
 
