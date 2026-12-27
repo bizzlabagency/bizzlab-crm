@@ -10,6 +10,12 @@ export function getErrorMessage(error: unknown): string {
     return 'Undangan tidak valid, kedaluwarsa, atau untuk email lain.';
   }
 
+  if (error.code === 'VERSION_CONFLICT') {
+    return 'Data sudah diubah pengguna lain. Tutup form, lalu buka lagi.';
+  }
+  if (error.code === 'INVALID_OWNER') return 'Penanggung jawab harus anggota workspace.';
+  if (error.code === 'INVALID_STAGE') return 'Tahap sudah tidak tersedia. Muat ulang halaman.';
+
   switch (error.kind) {
     case 'network':
       return 'Tidak dapat terhubung ke server.';

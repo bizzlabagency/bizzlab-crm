@@ -6,6 +6,7 @@ import { ModulePage } from '@/app/pages/ModulePage';
 import { GuestOnly, RequireAuth } from '@/features/auth/guards';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { RegisterPage } from '@/features/auth/pages/RegisterPage';
+import { ProspectsPage } from '@/features/prospects/pages/ProspectsPage';
 import { AcceptInvitePage } from '@/features/workspace/pages/AcceptInvitePage';
 import { MembersPage } from '@/features/workspace/pages/MembersPage';
 import { WorkspaceGate } from '@/features/workspace/WorkspaceGate';
@@ -27,16 +28,7 @@ export const router = createBrowserRouter([
             children: [
               { path: '/', Component: HomePage },
               { path: '/members', Component: MembersPage },
-              {
-                path: '/prospects',
-                element: (
-                  <ModulePage
-                    key="prospects"
-                    title="Prospek"
-                    headers={['Nama', 'Tahap', 'Nilai', 'Follow-up']}
-                  />
-                ),
-              },
+              { path: '/prospects', Component: ProspectsPage },
               {
                 path: '/projects',
                 element: (

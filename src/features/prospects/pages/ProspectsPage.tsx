@@ -1,0 +1,192 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+
+import { Button } from '@/components/ui/Button';
+import { DataTable } from '@/components/ui/DataTable';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Modal } from '@/components/ui/Modal';
+import { toast } from '@/components/ui/toast-store';
+import { getErrorMessage } from '@/features/auth/error-message';
+import { currentUserQuery } from '@/features/auth/queries';
+import {
+  prospectApi,
+  prospectsKey,
+  prospectsQuery,
+  stagesQuery,
+  type Prospect,
+  type ProspectInput,
+} from '@/features/prospects/api';
+import { formatDateTime, formatRupiah } from '@/features/prospects/format';
+import { ProspectForm } from '@/features/prospects/ProspectForm';
+import { useWorkspace } from '@/features/workspace/context';
+
+export function ProspectsPage() {
+  const { active } = useWorkspace();
+  // key: filter dan dialog tidak terbawa ke workspace lain.
+  return <Prospects key={active.id} />;
+}
+
+// 'new' = form tambah, Prospect = form ubah, null = tertutup.
+type Editing = Prospect | 'new' | null;
+
+function Prospects() {
+  const { active } = useWorkspace();
+  const { data: user } = useQuery(currentUserQuery);
+  const client = useQueryClient();
+  const [filters, setFilters] = useState({ q: '', stageId: '', page: 1 });
+  const [editing, setEditing] = useState<Editing>(null);
+  const [removing, setRemoving] = useState<Prospect | null>(null);
+
+  const stages = useQuery(stagesQuery(active.id));
+  const list = useQuery(prospectsQuery(active.id, filters));
+  const refresh = () => client.invalidateQueries({ queryKey: prospectsKey(active.id) });
+  const current = editing === 'new' ? null : editing;
+
+  const save = useMutation({
+    mutationFn: (input: ProspectInput) =>
+      current
+        ? prospectApi.update(active.id, current.id, { ...input, version: current.version })
+        : prospectApi.create(active.id, input),
+    onSuccess: async () => {
+      setEditing(null);
+      toast.success('Prospek disimpan');
+      await refresh();
+    },
+    onError: refresh,
+  });
+  const remove = useMutation({
+    mutationFn: (p: Prospect) => prospectApi.remove(active.id, p.id),
+    onSuccess: async () => {
+      setRemoving(null);
+      toast.success('Prospek dihapus');
+      // Halaman terakhir bisa jadi kosong setelah penghapusan.
+      if (list.data?.prospects.length === 1) setFilters((f) => ({ ...f, page: Math.max(1, f.page - 1) }));
+      await refresh();
+    },
+    onError: (error) => {
+      setRemoving(null);
+      toast.error(getErrorMessage(error));
+    },
+  });
+
+  const open = (next: Editing) => {
+    save.reset();
+    setEditing(next);
+  };
+  const stageName = (id: string) => stages.data?.find((s) => s.id === id)?.name ?? '—';
+  const pages = Math.max(1, Math.ceil((list.data?.total ?? 0) / (list.data?.limit ?? 20)));
+  const error = list.error ?? stages.error;
+  const filtered = filters.q !== '' || filters.stageId !== '';
+
+  return (
+    <>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">Prospek</h1>
+        <Button disabled={!stages.data?.length} onClick={() => open('new')}>Tambah prospek</Button>
+      </div>
+
+      <form
+        role="search"
+        className="mb-4 flex flex-wrap gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const q = String(new FormData(event.currentTarget).get('q') ?? '').trim();
+          setFilters((f) => ({ ...f, q, page: 1 }));
+        }}
+      >
+        <input
+          name="q"
+          type="search"
+          aria-label="Cari prospek"
+          placeholder="Cari nama, perusahaan, email, telepon"
+          maxLength={100}
+          className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm"
+        />
+        <select
+          aria-label="Filter tahap"
+          value={filters.stageId}
+          onChange={(e) => setFilters((f) => ({ ...f, stageId: e.target.value, page: 1 }))}
+          className="h-11 rounded-lg border border-border bg-surface px-3 text-sm"
+        >
+          <option value="">Semua tahap</option>
+          {stages.data?.map((s) => (
+            <option key={s.id} value={s.id}>{s.name}</option>
+          ))}
+        </select>
+        <Button type="submit" variant="secondary">Cari</Button>
+      </form>
+
+      {error && <p role="alert" className="mb-4 text-danger">{getErrorMessage(error)}</p>}
+
+      <DataTable<Prospect>
+        caption={`Prospek ${active.name}`}
+        rows={list.data?.prospects ?? []}
+        rowKey={(p) => p.id}
+        empty={
+          <EmptyState
+            title={list.isPending ? 'Memuat…' : filtered ? 'Tidak ada hasil' : 'Belum ada prospek'}
+            description={list.isPending || filtered ? '' : 'Tambahkan prospek pertama Anda.'}
+          />
+        }
+        columns={[
+          {
+            header: 'Nama',
+            cell: (p) => (
+              <button type="button" className="text-left" onClick={() => open(p)}>
+                <span className="block font-medium text-primary">{p.name}</span>
+                <span className="block text-muted">{p.company}</span>
+              </button>
+            ),
+          },
+          { header: 'Tahap', cell: (p) => stageName(p.stageId) },
+          { header: 'Nilai', align: 'right', cell: (p) => formatRupiah(p.value) },
+          { header: 'Follow-up', cell: (p) => formatDateTime(p.nextFollowUpAt) },
+          {
+            header: 'Aksi',
+            align: 'right',
+            cell: (p) => (
+              <div className="flex justify-end gap-2">
+                <Button variant="secondary" aria-label={`Ubah ${p.name}`} onClick={() => open(p)}>Ubah</Button>
+                {active.role !== 'member' && (
+                  <Button variant="secondary" aria-label={`Hapus ${p.name}`} onClick={() => setRemoving(p)}>Hapus</Button>
+                )}
+              </div>
+            ),
+          },
+        ]}
+      />
+
+      <div className="mt-4 flex items-center justify-between gap-3 text-sm text-muted">
+        <span>{list.data?.total ?? 0} prospek. Halaman {filters.page} dari {pages}</span>
+        <div className="flex gap-2">
+          <Button variant="secondary" disabled={filters.page <= 1} onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))}>Sebelumnya</Button>
+          <Button variant="secondary" disabled={filters.page >= pages} onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))}>Berikutnya</Button>
+        </div>
+      </div>
+
+      <Modal wide open={editing !== null} title={current ? 'Detail prospek' : 'Tambah prospek'} onClose={() => setEditing(null)}>
+        {editing !== null && user && stages.data && (
+          <ProspectForm
+            key={current?.id ?? 'new'}
+            workspaceId={active.id}
+            userId={user.id}
+            stages={stages.data}
+            prospect={current}
+            isSaving={save.isPending}
+            error={save.error ? getErrorMessage(save.error) : null}
+            onSubmit={(input) => save.mutate(input)}
+            onCancel={() => setEditing(null)}
+          />
+        )}
+      </Modal>
+
+      <Modal open={removing !== null} title={`Hapus ${removing?.name ?? ''}?`} onClose={() => setRemoving(null)}>
+        <p className="mt-2 text-sm text-muted">Prospek tidak akan tampil lagi di daftar.</p>
+        <div className="mt-6 flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setRemoving(null)}>Batal</Button>
+          <Button variant="danger" isLoading={remove.isPending} onClick={() => removing && remove.mutate(removing)}>Hapus</Button>
+        </div>
+      </Modal>
+    </>
+  );
+}

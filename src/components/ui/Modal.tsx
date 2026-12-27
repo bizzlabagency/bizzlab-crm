@@ -5,6 +5,7 @@ interface ModalProps {
   title: string;
   onClose: () => void;
   dismissible?: boolean;
+  wide?: boolean;
   children: ReactNode;
 }
 
@@ -13,6 +14,7 @@ export function Modal({
   title,
   onClose,
   dismissible = true,
+  wide = false,
   children,
 }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -33,7 +35,7 @@ export function Modal({
       onCancel={(event) => {
         if (!dismissible) event.preventDefault();
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl border border-border bg-surface p-6 text-text shadow-lg backdrop:bg-text/40"
+      className={`m-auto w-[calc(100%-2rem)] ${wide ? 'max-w-2xl' : 'max-w-sm'} rounded-xl border border-border bg-surface p-6 text-text shadow-lg backdrop:bg-text/40`}
     >
       <h2 id={titleId} className="text-lg font-semibold">
         {title}

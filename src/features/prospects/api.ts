@@ -1,0 +1,73 @@
+import { keepPreviousData, queryOptions } from '@tanstack/react-query';
+import { z } from 'zod';
+
+import { api } from '@/lib/api';
+
+const prospect = z.object({
+  id: z.string(),
+  name: z.string(),
+  company: z.string(),
+  email: z.string(),
+  phone: z.string(),
+  stageId: z.string(),
+  value: z.number(),
+  ownerId: z.string().nullable(),
+  nextFollowUpAt: z.string().nullable(),
+  version: z.number(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+const stage = z.object({ id: z.string(), name: z.string(), type: z.enum(['open', 'won', 'lost']) });
+const page = z.object({ prospects: z.array(prospect), total: z.number(), page: z.number(), limit: z.number() });
+
+export type Prospect = z.infer<typeof prospect>;
+export type Stage = z.infer<typeof stage>;
+
+export interface ProspectInput {
+  name: string;
+  company: string;
+  email: string;
+  phone: string;
+  stageId: string;
+  value: number;
+  ownerId: string | null;
+  nextFollowUpAt: string | null;
+}
+
+export interface ProspectFilters {
+  q: string;
+  stageId: string;
+  page: number;
+}
+
+const base = (workspaceId: string) => `/workspaces/${workspaceId}`;
+
+export const stagesQuery = (workspaceId: string) =>
+  queryOptions({
+    queryKey: ['workspaces', workspaceId, 'stages'],
+    queryFn: async ({ signal }) =>
+      (await api.request(`${base(workspaceId)}/stages`, { signal, schema: z.object({ stages: z.array(stage) }) })).stages,
+  });
+
+export const prospectsKey = (workspaceId: string) => ['workspaces', workspaceId, 'prospects'] as const;
+
+export const prospectsQuery = (workspaceId: string, { q, stageId, page: current }: ProspectFilters) => {
+  const params = new URLSearchParams({ page: String(current) });
+  if (q) params.set('q', q);
+  if (stageId) params.set('stageId', stageId);
+
+  return queryOptions({
+    queryKey: [...prospectsKey(workspaceId), params.toString()],
+    queryFn: ({ signal }) => api.request(`${base(workspaceId)}/prospects?${params}`, { signal, schema: page }),
+    placeholderData: keepPreviousData,
+  });
+};
+
+export const prospectApi = {
+  create: (workspaceId: string, body: ProspectInput) =>
+    api.request(`${base(workspaceId)}/prospects`, { method: 'POST', body }),
+  update: (workspaceId: string, id: string, body: ProspectInput & { version: number }) =>
+    api.request(`${base(workspaceId)}/prospects/${id}`, { method: 'PATCH', body }),
+  remove: (workspaceId: string, id: string) =>
+    api.request(`${base(workspaceId)}/prospects/${id}`, { method: 'DELETE' }),
+};
