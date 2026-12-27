@@ -17,6 +17,7 @@ import {
 
 import { authRouter } from './routes/auth.js';
 import { healthRouter } from './routes/health.js';
+import { invitationRouter } from './routes/invitations.js';
 import { workspaceRouter } from './routes/workspaces.js';
 
 import { AppError } from './utils/app-error.js';
@@ -126,6 +127,12 @@ export function createApp({
   app.use(
     '/api/v1/workspaces',
     workspaceRouter({ env }),
+  );
+
+  // Invitation routes.
+  app.use(
+    '/api/v1/invitations',
+    invitationRouter({ env }),
   );
 
   // Route modul berikutnya dipasang di sini.

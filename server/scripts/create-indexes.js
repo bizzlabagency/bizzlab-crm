@@ -1,5 +1,6 @@
 import { loadEnv } from '../dist/config/env.js';
 import { connectDatabase, disconnectDatabase } from '../dist/db/mongoose.js';
+import { Invitation } from '../dist/models/invitation.js';
 import { Membership } from '../dist/models/membership.js';
 import { Session } from '../dist/models/session.js';
 import { User } from '../dist/models/user.js';
@@ -12,7 +13,7 @@ const logger = createLogger(env);
 await connectDatabase(env, logger);
 
 try {
-  for (const model of [User, Session, Workspace, Membership]) {
+  for (const model of [User, Session, Workspace, Membership, Invitation]) {
     await model.createIndexes();
   }
 

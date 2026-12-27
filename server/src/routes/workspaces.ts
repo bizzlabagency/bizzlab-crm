@@ -20,6 +20,12 @@ import {
   listMembers,
   removeMember,
 } from '../services/members.js';
+import { inviteBody, type InviteBody } from '../schemas/invitation.js';
+import {
+  createInvitation,
+  listInvitations,
+  revokeInvitation,
+} from '../services/invitations.js';
 import { createSessionService } from '../services/session.js';
 import { AppError } from '../utils/app-error.js';
 
@@ -161,6 +167,55 @@ export function workspaceRouter({ env }: { env: AppEnv }) {
         workspaceId: req.workspace!.id,
         actorId: req.user!.id,
         targetId: String(req.params.userId),
+      });
+
+      res.status(204).end();
+    },
+  );
+
+  router.post(
+    '/:workspaceId/invitations',
+    requireWorkspace,
+    requireRole('owner', 'admin'),
+    validate({ body: inviteBody }),
+    async (req, res) => {
+      const { email, role } = req.validated?.body as InviteBody;
+
+      const { token, ...invitation } = await createInvitation({
+        secret: env.SESSION_SECRET,
+        workspaceId: req.workspace!.id,
+        actorId: req.user!.id,
+        email,
+        role,
+      });
+
+      // Token hanya ditampilkan sekali. Ditaruh setelah # agar
+      // tidak terkirim ke server saat link dibuka.
+      res.status(201).json({
+        invitation,
+        link: `${env.CORS_ORIGINS[0] ?? ''}/invite#token=${token}`,
+      });
+    },
+  );
+
+  router.get(
+    '/:workspaceId/invitations',
+    requireWorkspace,
+    requireRole('owner', 'admin'),
+    async (req, res) => {
+      res.json({ invitations: await listInvitations(req.workspace!.id) });
+    },
+  );
+
+  router.delete(
+    '/:workspaceId/invitations/:invitationId',
+    requireWorkspace,
+    requireRole('owner', 'admin'),
+    async (req, res) => {
+      await revokeInvitation({
+        workspaceId: req.workspace!.id,
+        actorId: req.user!.id,
+        invitationId: String(req.params.invitationId),
       });
 
       res.status(204).end();
