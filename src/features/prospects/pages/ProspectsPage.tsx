@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { Button } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
@@ -82,7 +83,12 @@ function Prospects() {
     <>
       <div className="mb-4 flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Prospek</h1>
-        <Button disabled={!stages.data?.length} onClick={() => open('new')}>Tambah prospek</Button>
+        <div className="flex items-center gap-3">
+          {active.role !== 'member' && (
+            <Link to="/pipeline" className="text-sm font-medium text-primary underline">Kelola pipeline</Link>
+          )}
+          <Button disabled={!stages.data?.length} onClick={() => open('new')}>Tambah prospek</Button>
+        </div>
       </div>
 
       <form

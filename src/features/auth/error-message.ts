@@ -16,6 +16,14 @@ export function getErrorMessage(error: unknown): string {
   if (error.code === 'INVALID_OWNER') return 'Penanggung jawab harus anggota workspace.';
   if (error.code === 'INVALID_STAGE') return 'Tahap sudah tidak tersedia. Muat ulang halaman.';
 
+  if (error.code === 'STAGE_NAME_TAKEN') return 'Nama tahap sudah dipakai.';
+  if (error.code === 'STAGE_LIMIT') return 'Jumlah tahap sudah mencapai batas (30).';
+  if (error.code === 'STAGE_IN_USE') return 'Tahap masih berisi prospek. Pilih tahap tujuan.';
+  if (error.code === 'LAST_STAGE_OF_TYPE') {
+    return 'Pipeline harus punya minimal satu tahap berjalan, menang, dan kalah.';
+  }
+  if (error.code === 'STAGE_ORDER_MISMATCH') return 'Daftar tahap sudah berubah. Coba lagi.';
+
   switch (error.kind) {
     case 'network':
       return 'Tidak dapat terhubung ke server.';

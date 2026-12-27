@@ -63,6 +63,17 @@ export const prospectsQuery = (workspaceId: string, { q, stageId, page: current 
   });
 };
 
+export const stageApi = {
+  create: (workspaceId: string, body: { name: string; type: Stage['type'] }) =>
+    api.request(`${base(workspaceId)}/stages`, { method: 'POST', body }),
+  rename: (workspaceId: string, id: string, name: string) =>
+    api.request(`${base(workspaceId)}/stages/${id}`, { method: 'PATCH', body: { name } }),
+  reorder: (workspaceId: string, stageIds: string[]) =>
+    api.request(`${base(workspaceId)}/stages/order`, { method: 'PUT', body: { stageIds } }),
+  remove: (workspaceId: string, id: string, moveTo: string) =>
+    api.request(`${base(workspaceId)}/stages/${id}${moveTo ? `?moveTo=${moveTo}` : ''}`, { method: 'DELETE' }),
+};
+
 export const prospectApi = {
   create: (workspaceId: string, body: ProspectInput) =>
     api.request(`${base(workspaceId)}/prospects`, { method: 'POST', body }),
