@@ -1,0 +1,93 @@
+import { useQuery } from '@tanstack/react-query';
+import { Menu, X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { NavLink, Outlet } from 'react-router';
+
+import { LogoutButton } from '@/features/auth/components/LogoutButton';
+import { currentUserQuery } from '@/features/auth/queries';
+import { navigation } from '@/layouts/navigation';
+
+function NavList({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <nav aria-label="Navigasi utama" className="space-y-1">
+      {navigation.map(({ to, label, icon: Icon }) => (
+        <NavLink
+          key={to}
+          to={to}
+          end={to === '/'}
+          onClick={onNavigate}
+          className={({ isActive }) =>
+            `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${
+              isActive
+                ? 'bg-primary-soft text-primary'
+                : 'text-muted hover:bg-canvas hover:text-text'
+            }`
+          }
+        >
+          <Icon size={18} aria-hidden />
+          {label}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
+function Brand() {
+  return <p className="px-3 text-lg font-semibold text-primary">BizzLab CRM</p>;
+}
+
+export function AppLayout() {
+  const { data: user } = useQuery(currentUserQuery);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const closeDrawer = () => drawer.current?.close();
+
+  // Tutup drawer saat layar melebar, agar halaman tidak tetap terkunci.
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const onChange = () => {
+      if (desktop.matches) drawer.current?.close();
+    };
+    desktop.addEventListener('change', onChange);
+    return () => desktop.removeEventListener('change', onChange);
+  }, []);
+
+  return (
+    <div className="min-h-dvh lg:pl-64">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 space-y-6 border-r border-border bg-surface p-4 lg:block">
+        <Brand />
+        <NavList />
+      </aside>
+
+      <dialog
+        ref={drawer}
+        aria-label="Menu"
+        className="m-0 h-dvh max-h-none w-64 space-y-6 border-r border-border bg-surface p-4 text-text backdrop:bg-text/40"
+      >
+        <div className="flex items-center justify-between">
+          <Brand />
+          <button type="button" aria-label="Tutup menu" onClick={closeDrawer}>
+            <X size={20} aria-hidden />
+          </button>
+        </div>
+        <NavList onNavigate={closeDrawer} />
+      </dialog>
+
+      <header className="sticky top-0 flex h-16 items-center gap-3 border-b border-border bg-surface px-4 sm:px-6">
+        <button
+          type="button"
+          aria-label="Buka menu"
+          className="lg:hidden"
+          onClick={() => drawer.current?.showModal()}
+        >
+          <Menu size={22} aria-hidden />
+        </button>
+        <p className="ml-auto truncate text-sm font-medium">{user?.name}</p>
+        <LogoutButton />
+      </header>
+
+      <main className="mx-auto max-w-6xl p-4 sm:p-6">
+        <Outlet />
+      </main>
+    </div>
+  );
+}

@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
 import { queryClient } from '@/app/query-client';
+import { Toaster } from '@/components/ui/Toaster';
 import { authApi } from '@/features/auth/api';
 import { withAuthLock } from '@/features/auth/lock';
 import { createRefresher } from '@/features/auth/refresher';
@@ -27,6 +28,9 @@ listenToOtherTabs(queryClient);
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    <QueryClientProvider client={queryClient}>
+      {children}
+      <Toaster />
+    </QueryClientProvider>
   );
 }
