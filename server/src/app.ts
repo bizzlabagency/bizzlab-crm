@@ -1,4 +1,3 @@
-
 import { randomUUID } from 'node:crypto';
 
 import cookieParser from 'cookie-parser';
@@ -18,6 +17,7 @@ import {
 
 import { authRouter } from './routes/auth.js';
 import { healthRouter } from './routes/health.js';
+import { workspaceRouter } from './routes/workspaces.js';
 
 import { AppError } from './utils/app-error.js';
 
@@ -120,6 +120,12 @@ export function createApp({
   app.use(
     '/api/v1/auth',
     authRouter({ env }),
+  );
+
+  // Workspace routes.
+  app.use(
+    '/api/v1/workspaces',
+    workspaceRouter({ env }),
   );
 
   // Route modul berikutnya dipasang di sini.

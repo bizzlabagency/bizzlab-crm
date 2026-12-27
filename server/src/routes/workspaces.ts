@@ -1,0 +1,124 @@
+import { randomBytes } from 'node:crypto';
+
+import { Router } from 'express';
+import mongoose, { type Types } from 'mongoose';
+
+import type { AppEnv } from '../config/env.js';
+import { authenticate } from '../middleware/authenticate.js';
+import { validate } from '../middleware/validate.js';
+import { requireRole, requireWorkspace } from '../middleware/workspace.js';
+import { Membership, type Role } from '../models/membership.js';
+import { Workspace, type WorkspaceFields } from '../models/workspace.js';
+import { workspaceBody, type WorkspaceBody } from '../schemas/workspace.js';
+import { createSessionService } from '../services/session.js';
+import { AppError } from '../utils/app-error.js';
+
+const toPublicWorkspace = (
+  workspace: WorkspaceFields & { _id: Types.ObjectId },
+  role: Role,
+) => ({
+  id: workspace._id.toString(),
+  name: workspace.name,
+  slug: workspace.slug,
+  role,
+});
+
+const toSlug = (name: string): string => {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+
+  return `${base || 'workspace'}-${randomBytes(4).toString('hex')}`;
+};
+
+export function workspaceRouter({ env }: { env: AppEnv }) {
+  const router = Router();
+
+  router.use((_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+
+  router.use(authenticate(createSessionService(env)));
+
+  // Workspace dan Owner pertama dibuat dalam satu transaksi.
+  router.post('/', validate({ body: workspaceBody }), async (req, res) => {
+    const { name } = req.validated?.body as WorkspaceBody;
+    const userId = new mongoose.Types.ObjectId(req.user!.id);
+    const workspaceId = new mongoose.Types.ObjectId();
+    const slug = toSlug(name);
+
+    await mongoose.connection.transaction(async (session) => {
+      await Workspace.create(
+        [{ _id: workspaceId, name, slug, createdBy: userId }],
+        { session },
+      );
+      await Membership.create(
+        [{ workspaceId, userId, role: 'owner' }],
+        { session },
+      );
+    });
+
+    res.status(201).json({
+      workspace: toPublicWorkspace(
+        { _id: workspaceId, name, slug, createdBy: userId },
+        'owner',
+      ),
+    });
+  });
+
+  // Hanya workspace tempat user menjadi anggota.
+  router.get('/', async (req, res) => {
+    const memberships = await Membership.find({ userId: req.user!.id })
+      .sort({ createdAt: 1 })
+      .populate<{
+        workspaceId: (WorkspaceFields & { _id: Types.ObjectId }) | null;
+      }>('workspaceId');
+
+    res.json({
+      workspaces: memberships.flatMap((m) =>
+        m.workspaceId ? [toPublicWorkspace(m.workspaceId, m.role)] : [],
+      ),
+    });
+  });
+
+  router.get('/:workspaceId', requireWorkspace, async (req, res) => {
+    const workspace = await Workspace.findById(req.workspace!.id);
+
+    if (!workspace) {
+      throw new AppError(404, 'NOT_FOUND', 'Resource tidak ditemukan');
+    }
+
+    res.json({
+      workspace: toPublicWorkspace(workspace, req.workspace!.role),
+    });
+  });
+
+  router.patch(
+    '/:workspaceId',
+    requireWorkspace,
+    requireRole('owner', 'admin'),
+    validate({ body: workspaceBody }),
+    async (req, res) => {
+      const { name } = req.validated?.body as WorkspaceBody;
+
+      const workspace = await Workspace.findByIdAndUpdate(
+        req.workspace!.id,
+        { $set: { name } },
+        { returnDocument: 'after' },
+      );
+
+      if (!workspace) {
+        throw new AppError(404, 'NOT_FOUND', 'Resource tidak ditemukan');
+      }
+
+      res.json({
+        workspace: toPublicWorkspace(workspace, req.workspace!.role),
+      });
+    },
+  );
+
+  return router;
+}
