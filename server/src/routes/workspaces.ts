@@ -26,8 +26,11 @@ import {
   listInvitations,
   revokeInvitation,
 } from '../services/invitations.js';
+import { initializeDefaultStages } from '../services/stages.js';
 import { createSessionService } from '../services/session.js';
 import { AppError } from '../utils/app-error.js';
+import { prospectRouter } from './prospects.js';
+import { stageRouter } from './stages.js';
 
 const toPublicWorkspace = (
   workspace: WorkspaceFields & { _id: Types.ObjectId },
@@ -59,7 +62,7 @@ export function workspaceRouter({ env }: { env: AppEnv }) {
 
   router.use(authenticate(createSessionService(env)));
 
-  // Workspace dan Owner pertama dibuat dalam satu transaksi.
+  // Workspace, Owner pertama, dan pipeline default dibuat dalam satu transaksi.
   router.post('/', validate({ body: workspaceBody }), async (req, res) => {
     const { name } = req.validated?.body as WorkspaceBody;
     const userId = new mongoose.Types.ObjectId(req.user!.id);
@@ -75,6 +78,12 @@ export function workspaceRouter({ env }: { env: AppEnv }) {
         [{ workspaceId, userId, role: 'owner' }],
         { session },
       );
+      await initializeDefaultStages({
+        workspaceId,
+        actorId: userId,
+        source: 'workspace_created',
+        session,
+      });
     });
 
     res.status(201).json({
@@ -221,6 +230,9 @@ export function workspaceRouter({ env }: { env: AppEnv }) {
       res.status(204).end();
     },
   );
+
+  router.use('/:workspaceId/stages', requireWorkspace, stageRouter());
+  router.use('/:workspaceId/prospects', requireWorkspace, prospectRouter());
 
   return router;
 }

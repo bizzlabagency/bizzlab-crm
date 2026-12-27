@@ -1,0 +1,36 @@
+import { z } from 'zod';
+
+const id = z.string().regex(/^[a-f0-9]{24}$/, 'ID tidak valid');
+
+const fields = {
+  name: z.string().trim().min(1).max(150),
+  company: z.string().trim().max(150),
+  email: z.union([z.literal(''), z.string().trim().toLowerCase().max(254).pipe(z.email())]),
+  phone: z.string().trim().max(30).regex(/^[0-9+()\-. ]*$/, 'Nomor telepon tidak valid'),
+  stageId: id,
+  value: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  ownerId: id.nullable(),
+  nextFollowUpAt: z.iso
+    .datetime({ offset: true })
+    .transform((v) => new Date(v))
+    .nullable(),
+};
+
+const optional = z.strictObject(fields).partial();
+
+export const createProspectBody = optional.extend({ name: fields.name });
+export type CreateProspectBody = z.infer<typeof createProspectBody>;
+
+export const updateProspectBody = optional
+  .extend({ version: z.number().int().min(0) })
+  .refine((body) => Object.keys(body).length > 1, 'Tidak ada field yang diubah');
+export type UpdateProspectBody = z.infer<typeof updateProspectBody>;
+
+export const listProspectsQuery = z.strictObject({
+  q: z.string().trim().max(100).optional(),
+  stageId: id.optional(),
+  ownerId: id.optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type ListProspectsQuery = z.infer<typeof listProspectsQuery>;

@@ -9,6 +9,7 @@
     "build": "tsc -p tsconfig.build.json",
     "dev": "npm run build && node --watch --env-file-if-exists=.env dist/server.js",
     "start": "node --env-file-if-exists=.env dist/server.js",
+    "db:backfill-stages": "npm run build && node --env-file-if-exists=.env scripts/backfill-stages.js",
     "db:indexes": "npm run build && node --env-file-if-exists=.env scripts/create-indexes.js"
   },
   "keywords": [],
