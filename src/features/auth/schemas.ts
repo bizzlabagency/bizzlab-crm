@@ -1,0 +1,46 @@
+import { z } from 'zod';
+
+const email = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254, 'Email terlalu panjang')
+  .pipe(z.email('Format email tidak valid'));
+
+export const registerFormSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Nama wajib diisi')
+      .max(100, 'Nama maksimal 100 karakter'),
+    email,
+    password: z
+      .string()
+      .min(12, 'Password minimal 12 karakter')
+      .max(128, 'Password maksimal 128 karakter'),
+    confirmPassword: z.string().min(1, 'Ulangi password'),
+  })
+  .refine((v) => v.password === v.confirmPassword, {
+    path: ['confirmPassword'],
+    message: 'Password tidak sama',
+  });
+
+export const loginFormSchema = z.object({
+  email,
+  password: z
+    .string()
+    .min(1, 'Password wajib diisi')
+    .max(128, 'Password maksimal 128 karakter'),
+});
+
+export const userSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  email: z.string(),
+  createdAt: z.string(),
+});
+
+export type User = z.infer<typeof userSchema>;
+export type LoginValues = z.infer<typeof loginFormSchema>;
+export type RegisterValues = z.infer<typeof registerFormSchema>;
