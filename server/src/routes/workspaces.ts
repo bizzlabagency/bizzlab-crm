@@ -9,7 +9,17 @@ import { validate } from '../middleware/validate.js';
 import { requireRole, requireWorkspace } from '../middleware/workspace.js';
 import { Membership, type Role } from '../models/membership.js';
 import { Workspace, type WorkspaceFields } from '../models/workspace.js';
-import { workspaceBody, type WorkspaceBody } from '../schemas/workspace.js';
+import {
+  memberRoleBody,
+  workspaceBody,
+  type MemberRoleBody,
+  type WorkspaceBody,
+} from '../schemas/workspace.js';
+import {
+  changeMemberRole,
+  listMembers,
+  removeMember,
+} from '../services/members.js';
 import { createSessionService } from '../services/session.js';
 import { AppError } from '../utils/app-error.js';
 
@@ -117,6 +127,43 @@ export function workspaceRouter({ env }: { env: AppEnv }) {
       res.json({
         workspace: toPublicWorkspace(workspace, req.workspace!.role),
       });
+    },
+  );
+
+  router.get('/:workspaceId/members', requireWorkspace, async (req, res) => {
+    res.json({ members: await listMembers(req.workspace!.id) });
+  });
+
+  router.patch(
+    '/:workspaceId/members/:userId',
+    requireWorkspace,
+    validate({ body: memberRoleBody }),
+    async (req, res) => {
+      const { role } = req.validated?.body as MemberRoleBody;
+
+      await changeMemberRole({
+        workspaceId: req.workspace!.id,
+        actorId: req.user!.id,
+        targetId: String(req.params.userId),
+        role,
+      });
+
+      res.status(204).end();
+    },
+  );
+
+  // Mengeluarkan anggota, atau keluar sendiri jika userId = diri sendiri.
+  router.delete(
+    '/:workspaceId/members/:userId',
+    requireWorkspace,
+    async (req, res) => {
+      await removeMember({
+        workspaceId: req.workspace!.id,
+        actorId: req.user!.id,
+        targetId: String(req.params.userId),
+      });
+
+      res.status(204).end();
     },
   );
 
