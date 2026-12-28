@@ -34,6 +34,7 @@ import { workspacePaymentRouter } from './payments.js';
 import { projectStatusRouter } from './project-statuses.js';
 import { projectRouter } from './projects.js';
 import { prospectRouter } from './prospects.js';
+import { reportRouter } from './reports.js';
 import { stageRouter } from './stages.js';
 
 const toPublicWorkspace = (
@@ -247,6 +248,7 @@ export function workspaceRouter({ env }: { env: AppEnv }) {
   router.use('/:workspaceId/project-statuses', requireWorkspace, projectStatusRouter());
   router.use('/:workspaceId/projects', requireWorkspace, projectRouter());
   router.use('/:workspaceId/payments', requireWorkspace, workspacePaymentRouter());
+  router.use('/:workspaceId/reports', requireWorkspace, reportRouter());
 
   return router;
 }
