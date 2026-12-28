@@ -76,7 +76,7 @@ async function findActive(
 }
 
 export async function listProspects(workspaceId: string, query: ListProspectsQuery) {
-  const { q, stageId, ownerId, page, limit } = query;
+  const { q, stageId, ownerId, sort, page, limit } = query;
   const match = q
     ? mongoose.trusted({ $regex: escapeRegex(q), $options: 'i' })
     : undefined;
@@ -91,14 +91,34 @@ export async function listProspects(workspaceId: string, query: ListProspectsQue
     }),
   };
 
-  const [items, total] = await Promise.all([
-    Prospect.find(filter)
-      .sort({ updatedAt: -1, _id: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .lean<ProspectRecord[]>(),
-    Prospect.countDocuments(filter),
-  ]);
+  const skip = (page - 1) * limit;
+  const fetch = (where: typeof filter & Record<string, unknown>, order: Record<string, 1 | -1>, offset: number, size: number) =>
+    Prospect.find(where).sort(order).skip(offset).limit(size).lean<ProspectRecord[]>();
+
+  const load = async () => {
+    if (sort === 'name') {
+      // Collation: huruf besar dan kecil diurutkan setara.
+      return fetch(filter, { name: 1, _id: 1 }, skip, limit).collation({ locale: 'id', strength: 2 });
+    }
+    if (sort === 'value') return fetch(filter, { value: -1, _id: -1 }, skip, limit);
+    if (sort !== 'followup') return fetch(filter, { updatedAt: -1, _id: -1 }, skip, limit);
+
+    // MongoDB menaruh null paling awal, jadi yang tanpa jadwal diambil terpisah.
+    const scheduled = { ...filter, nextFollowUpAt: mongoose.trusted({ $ne: null }) };
+    const count = await Prospect.countDocuments(scheduled);
+    const first = skip < count ? await fetch(scheduled, { nextFollowUpAt: 1, _id: 1 }, skip, limit) : [];
+    if (first.length === limit) return first;
+
+    const rest = await fetch(
+      { ...filter, nextFollowUpAt: null },
+      { updatedAt: -1, _id: -1 },
+      Math.max(0, skip - count),
+      limit - first.length,
+    );
+    return [...first, ...rest];
+  };
+
+  const [items, total] = await Promise.all([load(), Prospect.countDocuments(filter)]);
 
   return { prospects: items.map(toPublicProspect), total, page, limit };
 }

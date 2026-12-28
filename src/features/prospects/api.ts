@@ -37,6 +37,8 @@ export interface ProspectInput {
 export interface ProspectFilters {
   q: string;
   stageId: string;
+  ownerId: string;
+  sort: string;
   page: number;
 }
 
@@ -51,8 +53,9 @@ export const stagesQuery = (workspaceId: string) =>
 
 export const prospectsKey = (workspaceId: string) => ['workspaces', workspaceId, 'prospects'] as const;
 
-export const prospectsQuery = (workspaceId: string, { q, stageId, page: current }: ProspectFilters) => {
-  const params = new URLSearchParams({ page: String(current) });
+export const prospectsQuery = (workspaceId: string, { q, stageId, ownerId, sort, page: current }: ProspectFilters) => {
+  const params = new URLSearchParams({ page: String(current), sort });
+  if (ownerId) params.set('ownerId', ownerId);
   if (q) params.set('q', q);
   if (stageId) params.set('stageId', stageId);
 

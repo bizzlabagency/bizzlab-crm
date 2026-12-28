@@ -19,6 +19,7 @@ import {
 } from '@/features/prospects/api';
 import { formatDateTime, formatRupiah } from '@/features/prospects/format';
 import { ProspectForm } from '@/features/prospects/ProspectForm';
+import { membersQuery } from '@/features/workspace/api';
 import { useWorkspace } from '@/features/workspace/context';
 
 export function ProspectsPage() {
@@ -34,11 +35,12 @@ function Prospects() {
   const { active } = useWorkspace();
   const { data: user } = useQuery(currentUserQuery);
   const client = useQueryClient();
-  const [filters, setFilters] = useState({ q: '', stageId: '', page: 1 });
+  const [filters, setFilters] = useState({ q: '', stageId: '', ownerId: '', sort: 'updated', page: 1 });
   const [editing, setEditing] = useState<Editing>(null);
   const [removing, setRemoving] = useState<Prospect | null>(null);
 
   const stages = useQuery(stagesQuery(active.id));
+  const members = useQuery(membersQuery(active.id));
   const list = useQuery(prospectsQuery(active.id, filters));
   const refresh = () => client.invalidateQueries({ queryKey: prospectsKey(active.id) });
   const current = editing === 'new' ? null : editing;
@@ -77,7 +79,7 @@ function Prospects() {
   const stageName = (id: string) => stages.data?.find((s) => s.id === id)?.name ?? '—';
   const pages = Math.max(1, Math.ceil((list.data?.total ?? 0) / (list.data?.limit ?? 20)));
   const error = list.error ?? stages.error;
-  const filtered = filters.q !== '' || filters.stageId !== '';
+  const filtered = filters.q !== '' || filters.stageId !== '' || filters.ownerId !== '';
 
   return (
     <>
@@ -119,6 +121,28 @@ function Prospects() {
             <option key={s.id} value={s.id}>{s.name}</option>
           ))}
         </select>
+        <select
+          aria-label="Filter penanggung jawab"
+          value={filters.ownerId}
+          onChange={(e) => setFilters((f) => ({ ...f, ownerId: e.target.value, page: 1 }))}
+          className="h-11 rounded-lg border border-border bg-surface px-3 text-sm"
+        >
+          <option value="">Semua penanggung jawab</option>
+          {members.data?.map((m) => (
+            <option key={m.userId} value={m.userId}>{m.name}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Urutkan"
+          value={filters.sort}
+          onChange={(e) => setFilters((f) => ({ ...f, sort: e.target.value, page: 1 }))}
+          className="h-11 rounded-lg border border-border bg-surface px-3 text-sm"
+        >
+          <option value="updated">Terakhir diubah</option>
+          <option value="name">Nama A–Z</option>
+          <option value="value">Nilai tertinggi</option>
+          <option value="followup">Follow-up paling awal</option>
+        </select>
         <Button type="submit" variant="secondary">Cari</Button>
       </form>
 
@@ -130,8 +154,8 @@ function Prospects() {
         rowKey={(p) => p.id}
         empty={
           <EmptyState
-            title={list.isPending ? 'Memuat…' : filtered ? 'Tidak ada hasil' : 'Belum ada prospek'}
-            description={list.isPending || filtered ? '' : 'Tambahkan prospek pertama Anda.'}
+            title={list.isPending ? 'Memuat…' : list.error ? 'Gagal memuat' : filtered ? 'Tidak ada hasil' : 'Belum ada prospek'}
+            description={list.isPending || list.error || filtered ? '' : 'Tambahkan prospek pertama Anda.'}
           />
         }
         columns={[

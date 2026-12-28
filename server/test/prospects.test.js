@@ -176,6 +176,19 @@ describe('prospek', () => {
     assert.deepEqual([page.total, page.prospects.length], [3, 1]);
   });
 
+  test('sorting: nama, nilai, dan follow-up dengan yang kosong di akhir', async () => {
+    await create({ name: 'budi', value: 5, nextFollowUpAt: '2027-02-01T00:00:00.000Z' });
+    await create({ name: 'Citra', value: 9 });
+    await create({ name: 'Andi', value: 1, nextFollowUpAt: '2027-01-01T00:00:00.000Z' });
+
+    const names = async (query) => (await list(query)).prospects.map((p) => p.name);
+    assert.deepEqual(await names('?sort=name'), ['Andi', 'budi', 'Citra']);
+    assert.deepEqual(await names('?sort=value'), ['Citra', 'budi', 'Andi']);
+    assert.deepEqual(await names('?sort=followup'), ['Andi', 'budi', 'Citra']);
+    assert.deepEqual(await names('?sort=followup&limit=1&page=3'), ['Citra']);
+    await send('get', `${url}?sort=email`, owner).expect(400);
+  });
+
   test('isolasi lintas workspace', async () => {
     const mine = await create();
     const other = (await send('post', BASE, outsider, { name: 'Lain' }).expect(201)).body.workspace;

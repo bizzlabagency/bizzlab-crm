@@ -30,6 +30,7 @@ export const listProspectsQuery = z.strictObject({
   q: z.string().trim().max(100).optional(),
   stageId: id.optional(),
   ownerId: id.optional(),
+  sort: z.enum(['updated', 'name', 'value', 'followup']).default('updated'),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
