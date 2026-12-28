@@ -7,6 +7,14 @@ import { Modal } from '@/components/ui/Modal';
 import { toast } from '@/components/ui/toast-store';
 import { getErrorMessage } from '@/features/auth/error-message';
 import { currentUserQuery } from '@/features/auth/queries';
+import {
+  projectApi,
+  projectByProspectQuery,
+  projectsKey,
+  projectStatusesQuery,
+  type ProjectInput,
+} from '@/features/projects/api';
+import { ConvertProspectModal } from '@/features/projects/ConvertProspectModal';
 import { ActivityList } from '@/features/prospects/ActivityList';
 import {
   prospectApi,
@@ -40,9 +48,12 @@ function Detail({ prospectId }: { prospectId: string }) {
   const { data: user } = useQuery(currentUserQuery);
   const detail = useQuery(prospectQuery(active.id, prospectId));
   const stages = useQuery(stagesQuery(active.id));
+  const projectStatuses = useQuery(projectStatusesQuery(active.id));
+  const linkedProject = useQuery(projectByProspectQuery(active.id, prospectId));
   const members = useQuery(membersQuery(active.id));
   // Salinan saat form dibuka, supaya version yang dikirim sesuai isian.
   const [editing, setEditing] = useState<Prospect | null>(null);
+  const [converting, setConverting] = useState(false);
   const [removing, setRemoving] = useState(false);
   const refresh = () => client.invalidateQueries({ queryKey: prospectsKey(active.id) });
 
@@ -55,6 +66,25 @@ function Detail({ prospectId }: { prospectId: string }) {
       await refresh();
     },
     onError: refresh,
+  });
+  const convert = useMutation({
+    mutationFn: (input: ProjectInput) =>
+      projectApi.convertFromProspect(active.id, prospectId, input),
+    onSuccess: async (created) => {
+      setConverting(false);
+      toast.success('Prospek dikonversi menjadi proyek');
+      await Promise.all([
+        client.invalidateQueries({ queryKey: projectsKey(active.id) }),
+        refresh(),
+      ]);
+      await navigate(`/projects/${created.id}`);
+    },
+    onError: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: projectsKey(active.id) }),
+        refresh(),
+      ]);
+    },
   });
   const remove = useMutation({
     mutationFn: () => prospectApi.remove(active.id, prospectId),
@@ -70,7 +100,11 @@ function Detail({ prospectId }: { prospectId: string }) {
     },
   });
 
-  const backLink = <Link to={back} className="text-sm text-primary underline">Kembali ke prospek</Link>;
+  const backLink = (
+    <Link to={back} className="text-sm text-primary underline">
+      Kembali ke prospek
+    </Link>
+  );
   const missing = detail.error instanceof ApiError && detail.error.status === 404;
 
   if (missing) {
@@ -78,7 +112,9 @@ function Detail({ prospectId }: { prospectId: string }) {
       <>
         {backLink}
         <h1 className="mt-4 text-2xl font-semibold tracking-tight">Prospek tidak ditemukan</h1>
-        <p className="mt-2 text-muted">Prospek sudah dihapus atau bukan bagian dari workspace ini.</p>
+        <p className="mt-2 text-muted">
+          Prospek sudah dihapus atau bukan bagian dari workspace ini.
+        </p>
       </>
     );
   }
@@ -91,7 +127,9 @@ function Detail({ prospectId }: { prospectId: string }) {
         {detail.error ? (
           <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 text-danger">
             <p>{getErrorMessage(detail.error)}</p>
-            <Button variant="secondary" onClick={() => void detail.refetch()}>Coba lagi</Button>
+            <Button variant="secondary" onClick={() => void detail.refetch()}>
+              Coba lagi
+            </Button>
           </div>
         ) : (
           <p className="mt-4 text-muted">Memuat…</p>
@@ -100,6 +138,8 @@ function Detail({ prospectId }: { prospectId: string }) {
     );
   }
 
+  const currentStage = stages.data?.find((s) => s.id === p.stageId);
+  const isWon = currentStage?.type === 'won';
   const owner = p.ownerId
     ? members.data
       ? (members.data.find((m) => m.userId === p.ownerId)?.name ?? 'Bukan anggota lagi')
@@ -109,7 +149,7 @@ function Detail({ prospectId }: { prospectId: string }) {
     ['Perusahaan', p.company || '—'],
     ['Email', p.email || '—'],
     ['Telepon', p.phone || '—'],
-    ['Tahap', stages.data?.find((s) => s.id === p.stageId)?.name ?? '—'],
+    ['Tahap', currentStage?.name ?? '—'],
     ['Nilai', formatRupiah(p.value)],
     ['Penanggung jawab', owner],
     ['Follow-up', formatDateTime(p.nextFollowUpAt)],
@@ -122,10 +162,41 @@ function Detail({ prospectId }: { prospectId: string }) {
       {backLink}
       <div className="my-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="min-w-0 break-words text-2xl font-semibold tracking-tight">{p.name}</h1>
-        <div className="flex gap-2">
-          <Button disabled={!stages.data || !user} onClick={() => { save.reset(); setEditing(p); }}>Ubah</Button>
+        <div className="flex flex-wrap gap-2">
+          {linkedProject.data ? (
+            <Link
+              to={`/projects/${linkedProject.data.id}`}
+              className="inline-flex h-11 items-center justify-center rounded-lg border border-border bg-surface px-4 text-sm font-medium text-primary hover:bg-canvas"
+            >
+              Lihat proyek
+            </Link>
+          ) : (
+            isWon && (
+              <Button
+                variant="secondary"
+                disabled={!projectStatuses.data?.length || !user}
+                onClick={() => {
+                  convert.reset();
+                  setConverting(true);
+                }}
+              >
+                Konversi ke proyek
+              </Button>
+            )
+          )}
+          <Button
+            disabled={!stages.data || !user}
+            onClick={() => {
+              save.reset();
+              setEditing(p);
+            }}
+          >
+            Ubah
+          </Button>
           {active.role !== 'member' && (
-            <Button variant="secondary" onClick={() => setRemoving(true)}>Hapus</Button>
+            <Button variant="secondary" onClick={() => setRemoving(true)}>
+              Hapus
+            </Button>
           )}
         </div>
       </div>
@@ -156,11 +227,33 @@ function Detail({ prospectId }: { prospectId: string }) {
         )}
       </Modal>
 
+      {user && projectStatuses.data && (
+        <ConvertProspectModal
+          open={converting}
+          workspaceId={active.id}
+          userId={user.id}
+          prospect={p}
+          statuses={projectStatuses.data}
+          isSaving={convert.isPending}
+          error={convert.error ? getErrorMessage(convert.error) : null}
+          onSubmit={(input) => convert.mutate(input)}
+          onClose={() => setConverting(false)}
+        />
+      )}
+
       <Modal open={removing} title={`Hapus ${p.name}?`} onClose={() => setRemoving(false)}>
         <p className="mt-2 text-sm text-muted">Prospek tidak akan tampil lagi di daftar.</p>
         <div className="mt-6 flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => setRemoving(false)}>Batal</Button>
-          <Button variant="danger" isLoading={remove.isPending} onClick={() => remove.mutate()}>Hapus</Button>
+          <Button variant="secondary" onClick={() => setRemoving(false)}>
+            Batal
+          </Button>
+          <Button
+            variant="danger"
+            isLoading={remove.isPending}
+            onClick={() => remove.mutate()}
+          >
+            Hapus
+          </Button>
         </div>
       </Modal>
     </>

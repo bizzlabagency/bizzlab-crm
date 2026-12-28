@@ -4,6 +4,9 @@ export function getErrorMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return 'Terjadi kesalahan tak terduga.';
   if (error.code === 'INVALID_CREDENTIALS') return 'Email atau password salah.';
 
+  // RBAC server. Role mungkin baru diubah dari sesi lain; daftar workspace
+  // dimuat ulang otomatis (lihat access-sync).
+  if (error.code === 'FORBIDDEN') return 'Anda tidak punya akses untuk aksi ini.';
   if (error.code === 'LAST_OWNER') return 'Workspace harus punya minimal satu Owner.';
   if (error.code === 'ALREADY_MEMBER') return 'Email ini sudah menjadi anggota.';
   if (error.code === 'INVITATION_INVALID') {
@@ -26,6 +29,37 @@ export function getErrorMessage(error: unknown): string {
 
   if (error.code === 'INVALID_TARGET_STAGE') return 'Tahap tujuan tidak valid. Pilih tahap lain.';
   if (error.code === 'PIPELINE_MISSING') return 'Pipeline workspace belum tersedia.';
+
+  if (error.code === 'INVALID_PROJECT_STATUS') {
+    return 'Status proyek sudah tidak tersedia. Muat ulang halaman.';
+  }
+  if (error.code === 'PROJECT_STATUS_MISSING') return 'Status proyek workspace belum tersedia.';
+  if (error.code === 'PROJECT_STATUS_NAME_TAKEN') return 'Nama status proyek sudah dipakai.';
+  if (error.code === 'PROJECT_STATUS_LIMIT') {
+    return 'Jumlah status proyek sudah mencapai batas (30).';
+  }
+  if (error.code === 'PROJECT_STATUS_IN_USE') {
+    return 'Status masih berisi proyek. Pilih status tujuan.';
+  }
+  if (error.code === 'LAST_PROJECT_STATUS_OF_TYPE') {
+    return 'Workspace harus punya minimal satu status berjalan, selesai, dan dibatalkan.';
+  }
+  if (error.code === 'PROJECT_STATUS_ORDER_MISMATCH') {
+    return 'Daftar status proyek sudah berubah. Coba lagi.';
+  }
+  if (error.code === 'INVALID_TARGET_PROJECT_STATUS') {
+    return 'Status tujuan tidak valid. Pilih status lain.';
+  }
+  if (error.code === 'PRO_BONO_VALUE_INVALID') {
+    return 'Proyek Pro Bono harus memiliki nilai Rp0.';
+  }
+  if (error.code === 'PROSPECT_NOT_WON') {
+    return 'Hanya prospek dengan tahap menang yang dapat dikonversi menjadi proyek.';
+  }
+  if (error.code === 'PROSPECT_ALREADY_CONVERTED') {
+    return 'Prospek ini sudah pernah dikonversi menjadi proyek.';
+  }
+
   if (error.code === 'NOT_FOUND') return 'Data tidak ditemukan. Muat ulang halaman.';
   if (error.code === 'CONFLICT') return 'Data sudah ada.';
 

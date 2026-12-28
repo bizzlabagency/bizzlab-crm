@@ -3,6 +3,10 @@ import { Router, type Request } from 'express';
 import { validate } from '../middleware/validate.js';
 import { requireRole } from '../middleware/workspace.js';
 import {
+  convertProspectBody,
+  type ConvertProspectBody,
+} from '../schemas/project.js';
+import {
   createProspectBody,
   listActivitiesQuery,
   listProspectsQuery,
@@ -12,6 +16,7 @@ import {
   type ListProspectsQuery,
   type UpdateProspectBody,
 } from '../schemas/prospect.js';
+import { convertProspectToProject } from '../services/projects.js';
 import {
   createProspect,
   deleteProspect,
@@ -53,6 +58,15 @@ export function prospectRouter() {
     const prospectId = String(req.params.prospectId);
 
     res.json(await listProspectActivities(req.workspace!.id, prospectId, query));
+  });
+
+  router.post('/:prospectId/convert', validate({ body: convertProspectBody }), async (req, res) => {
+    const data = req.validated?.body as ConvertProspectBody;
+    const prospectId = String(req.params.prospectId);
+
+    res.status(201).json({
+      project: await convertProspectToProject({ ...actor(req), prospectId, data }),
+    });
   });
 
   router.patch('/:prospectId', validate({ body: updateProspectBody }), async (req, res) => {

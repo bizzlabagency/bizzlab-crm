@@ -8,6 +8,7 @@ import { formatDateTime, formatRupiah } from '@/features/prospects/format';
 const ACTION: Record<string, string> = {
   'prospect.created': 'menambahkan prospek',
   'prospect.updated': 'mengubah prospek',
+  'prospect.converted': 'mengonversi prospek menjadi proyek',
   'prospect.stage_removed': 'menghapus tahap, prospek dipindahkan',
 };
 const FIELD: Record<string, string> = {

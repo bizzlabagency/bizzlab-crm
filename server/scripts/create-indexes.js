@@ -1,8 +1,10 @@
-import { loadEnv } from '../dist/config/env.js';
+﻿import { loadEnv } from '../dist/config/env.js';
 import { connectDatabase, disconnectDatabase } from '../dist/db/mongoose.js';
-import { Invitation } from '../dist/models/invitation.js';
 import { AuditLog } from '../dist/models/audit-log.js';
+import { Invitation } from '../dist/models/invitation.js';
 import { Membership } from '../dist/models/membership.js';
+import { Project } from '../dist/models/project.js';
+import { ProjectStatus } from '../dist/models/project-status.js';
 import { Prospect } from '../dist/models/prospect.js';
 import { Session } from '../dist/models/session.js';
 import { Stage } from '../dist/models/stage.js';
@@ -16,7 +18,18 @@ const logger = createLogger(env);
 await connectDatabase(env, logger);
 
 try {
-  for (const model of [User, Session, Workspace, Membership, Invitation, Stage, Prospect, AuditLog]) {
+  for (const model of [
+    User,
+    Session,
+    Workspace,
+    Membership,
+    Invitation,
+    Stage,
+    Prospect,
+    ProjectStatus,
+    Project,
+    AuditLog,
+  ]) {
     await model.createIndexes();
   }
 

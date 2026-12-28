@@ -9,6 +9,7 @@ import { validate } from '../middleware/validate.js';
 import { requireRole, requireWorkspace } from '../middleware/workspace.js';
 import { Membership, type Role } from '../models/membership.js';
 import { Workspace, type WorkspaceFields } from '../models/workspace.js';
+import { inviteBody, type InviteBody } from '../schemas/invitation.js';
 import {
   memberRoleBody,
   workspaceBody,
@@ -16,19 +17,21 @@ import {
   type WorkspaceBody,
 } from '../schemas/workspace.js';
 import {
-  changeMemberRole,
-  listMembers,
-  removeMember,
-} from '../services/members.js';
-import { inviteBody, type InviteBody } from '../schemas/invitation.js';
-import {
   createInvitation,
   listInvitations,
   revokeInvitation,
 } from '../services/invitations.js';
-import { initializeDefaultStages } from '../services/stages.js';
+import {
+  changeMemberRole,
+  listMembers,
+  removeMember,
+} from '../services/members.js';
+import { initializeDefaultProjectStatuses } from '../services/project-statuses.js';
 import { createSessionService } from '../services/session.js';
+import { initializeDefaultStages } from '../services/stages.js';
 import { AppError } from '../utils/app-error.js';
+import { projectStatusRouter } from './project-statuses.js';
+import { projectRouter } from './projects.js';
 import { prospectRouter } from './prospects.js';
 import { stageRouter } from './stages.js';
 
@@ -62,7 +65,8 @@ export function workspaceRouter({ env }: { env: AppEnv }) {
 
   router.use(authenticate(createSessionService(env)));
 
-  // Workspace, Owner pertama, dan pipeline default dibuat dalam satu transaksi.
+  // Workspace, Owner pertama, pipeline default, dan status proyek default
+  // dibuat dalam satu transaksi.
   router.post('/', validate({ body: workspaceBody }), async (req, res) => {
     const { name } = req.validated?.body as WorkspaceBody;
     const userId = new mongoose.Types.ObjectId(req.user!.id);
@@ -79,6 +83,12 @@ export function workspaceRouter({ env }: { env: AppEnv }) {
         { session },
       );
       await initializeDefaultStages({
+        workspaceId,
+        actorId: userId,
+        source: 'workspace_created',
+        session,
+      });
+      await initializeDefaultProjectStatuses({
         workspaceId,
         actorId: userId,
         source: 'workspace_created',
@@ -233,6 +243,8 @@ export function workspaceRouter({ env }: { env: AppEnv }) {
 
   router.use('/:workspaceId/stages', requireWorkspace, stageRouter());
   router.use('/:workspaceId/prospects', requireWorkspace, prospectRouter());
+  router.use('/:workspaceId/project-statuses', requireWorkspace, projectStatusRouter());
+  router.use('/:workspaceId/projects', requireWorkspace, projectRouter());
 
   return router;
 }
