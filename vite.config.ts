@@ -2,27 +2,32 @@ import { fileURLToPath, URL } from 'node:url';
 
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+export default defineConfig(({ mode }) => {
+  // Tanpa prefix VITE_, jadi tidak ikut ke bundle publik.
+  const { API_PROXY_TARGET = 'http://127.0.0.1:4000' } = loadEnv(mode, process.cwd(), 'API_');
 
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
+  return {
+    plugins: [react(), tailwindcss()],
+
+    resolve: {
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
+      },
     },
-  },
 
-  server: {
-    port: 5173,
-    strictPort: true,
-    proxy: {
-      '/api': 'http://127.0.0.1:4000',
+    server: {
+      port: 5173,
+      strictPort: true,
+      proxy: {
+        '/api': API_PROXY_TARGET,
+      },
     },
-  },
 
-  preview: {
-    port: 4173,
-    strictPort: true,
-  },
+    preview: {
+      port: 4173,
+      strictPort: true,
+    },
+  };
 });

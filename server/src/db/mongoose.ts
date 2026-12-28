@@ -35,7 +35,9 @@ export async function connectDatabase(
     autoIndex: NODE_ENV !== 'production',
   });
 
-  logger.info('MongoDB tersambung');
+  // Hanya nama database. URI tidak dicatat karena bisa berisi kredensial.
+  const database = mongoose.connection.name;
+  logger.info({ database }, `MongoDB tersambung (database: ${database})`);
 }
 
 export const disconnectDatabase = (): Promise<void> => {

@@ -24,6 +24,11 @@ export function getErrorMessage(error: unknown): string {
   }
   if (error.code === 'STAGE_ORDER_MISMATCH') return 'Daftar tahap sudah berubah. Coba lagi.';
 
+  if (error.code === 'INVALID_TARGET_STAGE') return 'Tahap tujuan tidak valid. Pilih tahap lain.';
+  if (error.code === 'PIPELINE_MISSING') return 'Pipeline workspace belum tersedia.';
+  if (error.code === 'NOT_FOUND') return 'Data tidak ditemukan. Muat ulang halaman.';
+  if (error.code === 'CONFLICT') return 'Data sudah ada.';
+
   switch (error.kind) {
     case 'network':
       return 'Tidak dapat terhubung ke server.';
