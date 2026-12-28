@@ -3,24 +3,34 @@ import mongoose from 'mongoose';
 import { AuditLog } from '../models/audit-log.js';
 import { Stage } from '../models/stage.js';
 import { User } from '../models/user.js';
+import type { ListActivitiesQuery } from '../schemas/prospect.js';
 import { getProspect } from './prospects.js';
 
 // Timeline untuk pengguna, dibaca dari audit log. Audit log sendiri tidak diubah.
-export async function listProspectActivities(workspaceId: string, prospectId: string) {
+export async function listProspectActivities(
+  workspaceId: string,
+  prospectId: string,
+  { page, limit }: ListActivitiesQuery,
+) {
   // 404 jika prospek bukan milik workspace ini atau sudah dihapus.
   const { id } = await getProspect(workspaceId, prospectId);
 
-  const logs = await AuditLog.find({
+  const filter = {
     workspaceId,
     $or: [
       { entityType: 'prospect', entityId: id },
       // Perpindahan akibat tahap dihapus hanya tercatat di audit tahap.
       { action: 'stage.deleted', 'metadata.movedProspectIds': id },
     ],
-  })
-    .sort({ createdAt: -1, _id: -1 })
-    .limit(50)
-    .lean();
+  };
+  const [logs, total] = await Promise.all([
+    AuditLog.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    AuditLog.countDocuments(filter),
+  ]);
 
   const [stages, removed] = await Promise.all([
     Stage.find({ workspaceId }).lean(),
@@ -49,17 +59,23 @@ export async function listProspectActivities(workspaceId: string, prospectId: st
     return value;
   };
 
-  return logs.map((log) => {
+  const activities = logs.map((log) => {
     const moved = log.action === 'stage.deleted';
+    // Nama tahap saat kejadian. Log lama tidak menyimpannya: pakai nama terkini.
+    const names = (log.metadata.stageNames ?? {}) as { before?: string; after?: string };
     const changes =
       log.action === 'prospect.updated'
         ? Object.entries(log.changes).map(([field, c]) => ({
             field,
-            before: display(field, c.before),
-            after: display(field, c.after),
+            before: (field === 'stageId' && names.before) || display(field, c.before),
+            after: (field === 'stageId' && names.after) || display(field, c.after),
           }))
         : moved
-          ? [{ field: 'stageId', before: stageName(log.entityId), after: stageName(log.metadata.movedToStageId) }]
+          ? [{
+              field: 'stageId',
+              before: String(log.changes.name?.before ?? stageName(log.entityId)),
+              after: names.after ?? stageName(log.metadata.movedToStageId),
+            }]
           : [];
 
     return {
@@ -70,4 +86,6 @@ export async function listProspectActivities(workspaceId: string, prospectId: st
       changes,
     };
   });
+
+  return { activities, total, page, limit };
 }

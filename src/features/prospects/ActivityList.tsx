@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 
+import { Button } from '@/components/ui/Button';
 import { getErrorMessage } from '@/features/auth/error-message';
 import { activitiesQuery } from '@/features/prospects/api';
 import { formatDateTime, formatRupiah } from '@/features/prospects/format';
@@ -29,18 +30,30 @@ function format(field: string, value: string | number | null) {
 }
 
 export function ActivityList({ workspaceId, prospectId }: { workspaceId: string; prospectId: string }) {
-  const activities = useQuery(activitiesQuery(workspaceId, prospectId));
+  const activities = useInfiniteQuery(activitiesQuery(workspaceId, prospectId));
+  // Entri baru menggeser halaman, jadi buang duplikat berdasarkan id.
+  const items = [
+    ...new Map(activities.data?.pages.flatMap((p) => p.activities).map((a) => [a.id, a])).values(),
+  ];
 
   return (
     <section className="mt-6 border-t border-border pt-4">
-      <h3 className="font-semibold">Riwayat aktivitas</h3>
+      <h2 className="font-semibold">Riwayat aktivitas</h2>
       {activities.isPending && <p className="mt-2 text-sm text-muted">Memuat…</p>}
       {activities.error && (
-        <p role="alert" className="mt-2 text-sm text-danger">{getErrorMessage(activities.error)}</p>
+        <div role="alert" className="mt-2 flex flex-wrap items-center gap-3 text-sm text-danger">
+          <p>{getErrorMessage(activities.error)}</p>
+          <Button
+            variant="secondary"
+            onClick={() => void (activities.data ? activities.fetchNextPage() : activities.refetch())}
+          >
+            Coba lagi
+          </Button>
+        </div>
       )}
-      {activities.data?.length === 0 && <p className="mt-2 text-sm text-muted">Belum ada aktivitas.</p>}
+      {activities.data && items.length === 0 && <p className="mt-2 text-sm text-muted">Belum ada aktivitas.</p>}
       <ul className="mt-2 grid gap-3 text-sm">
-        {activities.data?.map((a) => (
+        {items.map((a) => (
           <li key={a.id}>
             <p>
               <span className="font-medium">{a.actorName}</span> {ACTION[a.action] ?? a.action}
@@ -54,6 +67,17 @@ export function ActivityList({ workspaceId, prospectId }: { workspaceId: string;
           </li>
         ))}
       </ul>
+      {activities.hasNextPage && !activities.error && (
+        <div className="mt-3">
+          <Button
+            variant="secondary"
+            isLoading={activities.isFetchingNextPage}
+            onClick={() => void activities.fetchNextPage()}
+          >
+            Muat lebih banyak
+          </Button>
+        </div>
+      )}
     </section>
   );
 }

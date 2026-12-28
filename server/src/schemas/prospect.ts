@@ -35,3 +35,9 @@ export const listProspectsQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 export type ListProspectsQuery = z.infer<typeof listProspectsQuery>;
+
+export const listActivitiesQuery = z.strictObject({
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type ListActivitiesQuery = z.infer<typeof listActivitiesQuery>;

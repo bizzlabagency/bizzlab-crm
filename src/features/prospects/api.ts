@@ -1,4 +1,4 @@
-import { keepPreviousData, queryOptions } from '@tanstack/react-query';
+import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { api } from '@/lib/api';
@@ -75,15 +75,34 @@ export const prospectsQuery = (workspaceId: string, { q, stageId, ownerId, sort,
   });
 };
 
+const activityPage = z.object({
+  activities: z.array(activity),
+  total: z.number(),
+  page: z.number(),
+  limit: z.number(),
+});
+
 // Key di bawah prospectsKey, sehingga ikut diperbarui setelah prospek berubah.
-export const activitiesQuery = (workspaceId: string, prospectId: string) =>
+export const prospectQuery = (workspaceId: string, prospectId: string) =>
   queryOptions({
-    queryKey: [...prospectsKey(workspaceId), prospectId, 'activities'],
+    queryKey: [...prospectsKey(workspaceId), prospectId, 'detail'],
     queryFn: async ({ signal }) =>
-      (await api.request(`${base(workspaceId)}/prospects/${prospectId}/activities`, {
+      (await api.request(`${base(workspaceId)}/prospects/${encodeURIComponent(prospectId)}`, {
         signal,
-        schema: z.object({ activities: z.array(activity) }),
-      })).activities,
+        schema: z.object({ prospect }),
+      })).prospect,
+  });
+
+export const activitiesQuery = (workspaceId: string, prospectId: string) =>
+  infiniteQueryOptions({
+    queryKey: [...prospectsKey(workspaceId), prospectId, 'activities'],
+    queryFn: ({ pageParam, signal }) =>
+      api.request(`${base(workspaceId)}/prospects/${encodeURIComponent(prospectId)}/activities?page=${pageParam}`, {
+        signal,
+        schema: activityPage,
+      }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.limit < last.total ? last.page + 1 : undefined),
   });
 
 export const stageApi = {

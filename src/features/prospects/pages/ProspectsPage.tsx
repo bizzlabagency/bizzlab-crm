@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 import { Button } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
@@ -9,7 +9,6 @@ import { Modal } from '@/components/ui/Modal';
 import { toast } from '@/components/ui/toast-store';
 import { getErrorMessage } from '@/features/auth/error-message';
 import { currentUserQuery } from '@/features/auth/queries';
-import { ActivityList } from '@/features/prospects/ActivityList';
 import {
   prospectApi,
   prospectsKey,
@@ -36,7 +35,24 @@ function Prospects() {
   const { active } = useWorkspace();
   const { data: user } = useQuery(currentUserQuery);
   const client = useQueryClient();
-  const [filters, setFilters] = useState({ q: '', stageId: '', ownerId: '', sort: 'updated', page: 1 });
+  // Filter disimpan di URL agar tetap ada setelah kembali dari halaman detail.
+  const [params, setParams] = useSearchParams();
+  const filters = {
+    q: params.get('q') ?? '',
+    stageId: params.get('stageId') ?? '',
+    ownerId: params.get('ownerId') ?? '',
+    sort: params.get('sort') ?? 'updated',
+    page: Math.max(1, Math.trunc(Number(params.get('page'))) || 1),
+  };
+  const setFilters = (change: (f: typeof filters) => typeof filters) => {
+    const next = change(filters);
+    setParams(
+      Object.entries(next)
+        .filter(([key, value]) => value !== '' && !(key === 'page' && value === 1) && !(key === 'sort' && value === 'updated'))
+        .map(([key, value]): [string, string] => [key, String(value)]),
+      { replace: true },
+    );
+  };
   const [editing, setEditing] = useState<Editing>(null);
   const [removing, setRemoving] = useState<Prospect | null>(null);
 
@@ -106,6 +122,8 @@ function Prospects() {
         <input
           name="q"
           type="search"
+          key={filters.q}
+          defaultValue={filters.q}
           aria-label="Cari prospek"
           placeholder="Cari nama, perusahaan, email, telepon"
           maxLength={100}
@@ -163,10 +181,10 @@ function Prospects() {
           {
             header: 'Nama',
             cell: (p) => (
-              <button type="button" className="text-left" onClick={() => open(p)}>
+              <Link to={`/prospects/${p.id}`} state={{ search: params.toString() }} className="block">
                 <span className="block font-medium text-primary">{p.name}</span>
                 <span className="block text-muted">{p.company}</span>
-              </button>
+              </Link>
             ),
           },
           { header: 'Tahap', cell: (p) => stageName(p.stageId) },
@@ -195,7 +213,7 @@ function Prospects() {
         </div>
       </div>
 
-      <Modal wide open={editing !== null} title={current ? 'Detail prospek' : 'Tambah prospek'} onClose={() => setEditing(null)}>
+      <Modal wide open={editing !== null} title={current ? 'Ubah prospek' : 'Tambah prospek'} onClose={() => setEditing(null)}>
         {editing !== null && user && stages.data && (
           <ProspectForm
             key={current?.id ?? 'new'}
@@ -209,7 +227,6 @@ function Prospects() {
             onCancel={() => setEditing(null)}
           />
         )}
-        {current && <ActivityList key={current.id} workspaceId={active.id} prospectId={current.id} />}
       </Modal>
 
       <Modal open={removing !== null} title={`Hapus ${removing?.name ?? ''}?`} onClose={() => setRemoving(null)}>

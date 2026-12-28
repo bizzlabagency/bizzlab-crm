@@ -240,6 +240,16 @@ export function updateProspect(
     const changes = diffChanges(before, { ...before, ...data } as ProspectRecord, AUDIT_FIELDS);
     if (Object.keys(changes).length === 0) return toPublicProspect(before);
 
+    // Simpan nama tahap saat ini agar riwayat tidak berubah setelah rename.
+    let metadata = {};
+    if (changes.stageId) {
+      const stages = await Stage.find({ workspaceId }).session(session).lean();
+      const nameOf = (id: unknown) => stages.find((s) => String(s._id) === String(id))?.name;
+      metadata = {
+        stageNames: { before: nameOf(before.stageId), after: nameOf(data.stageId) },
+      };
+    }
+
     await Prospect.updateOne(
       { _id: before._id, workspaceId },
       { $set: data, $inc: { version: 1 } },
@@ -253,6 +263,7 @@ export function updateProspect(
         entityType: 'prospect',
         entityId: before._id,
         changes,
+        metadata,
       },
       session,
     );

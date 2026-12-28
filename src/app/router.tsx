@@ -7,6 +7,7 @@ import { GuestOnly, RequireAuth } from '@/features/auth/guards';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { RegisterPage } from '@/features/auth/pages/RegisterPage';
 import { PipelinePage } from '@/features/prospects/pages/PipelinePage';
+import { ProspectDetailPage } from '@/features/prospects/pages/ProspectDetailPage';
 import { ProspectsPage } from '@/features/prospects/pages/ProspectsPage';
 import { AcceptInvitePage } from '@/features/workspace/pages/AcceptInvitePage';
 import { MembersPage } from '@/features/workspace/pages/MembersPage';
@@ -30,6 +31,7 @@ export const router = createBrowserRouter([
               { path: '/', Component: HomePage },
               { path: '/members', Component: MembersPage },
               { path: '/prospects', Component: ProspectsPage },
+              { path: '/prospects/:prospectId', Component: ProspectDetailPage },
               { path: '/pipeline', Component: PipelinePage },
               {
                 path: '/projects',

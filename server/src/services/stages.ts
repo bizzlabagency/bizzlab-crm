@@ -322,6 +322,7 @@ export function deleteStage(
           used.length > 0
             ? {
                 movedToStageId: destination._id,
+                stageNames: { before: stage.name, after: destination.name },
                 movedProspectIds: used.map((p) => p._id),
               }
             : {},

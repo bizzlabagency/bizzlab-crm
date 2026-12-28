@@ -4,9 +4,11 @@ import { validate } from '../middleware/validate.js';
 import { requireRole } from '../middleware/workspace.js';
 import {
   createProspectBody,
+  listActivitiesQuery,
   listProspectsQuery,
   updateProspectBody,
   type CreateProspectBody,
+  type ListActivitiesQuery,
   type ListProspectsQuery,
   type UpdateProspectBody,
 } from '../schemas/prospect.js';
@@ -46,10 +48,11 @@ export function prospectRouter() {
     res.json({ prospect: await getProspect(req.workspace!.id, prospectId) });
   });
 
-  router.get('/:prospectId/activities', async (req, res) => {
+  router.get('/:prospectId/activities', validate({ query: listActivitiesQuery }), async (req, res) => {
+    const query = req.validated?.query as ListActivitiesQuery;
     const prospectId = String(req.params.prospectId);
 
-    res.json({ activities: await listProspectActivities(req.workspace!.id, prospectId) });
+    res.json(await listProspectActivities(req.workspace!.id, prospectId, query));
   });
 
   router.patch('/:prospectId', validate({ body: updateProspectBody }), async (req, res) => {

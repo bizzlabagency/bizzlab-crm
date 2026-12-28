@@ -207,6 +207,33 @@ describe('prospek', () => {
     await send('get', path, outsider).expect(404);
   });
 
+  test('riwayat: nama tahap tetap seperti saat kejadian setelah rename', async () => {
+    const p = await create({ stageId: stages[0].id });
+    await send('patch', `${url}/${p.id}`, owner, { version: 0, stageId: stages[1].id }).expect(200);
+    await send('patch', `${base}/stages/${stages[1].id}`, owner, { name: 'Nama Baru' }).expect(200);
+
+    const { activities } = (await send('get', `${url}/${p.id}/activities`, owner).expect(200)).body;
+    assert.deepEqual(activities[0].changes, [
+      { field: 'stageId', before: stages[0].name, after: stages[1].name },
+    ]);
+  });
+
+  test('riwayat: pagination, validasi query, dan isolasi lintas workspace', async () => {
+    const p = await create();
+    await send('patch', `${url}/${p.id}`, owner, { version: 0, value: 1 }).expect(200);
+    await send('patch', `${url}/${p.id}`, owner, { version: 1, value: 2 }).expect(200);
+
+    const path = `${url}/${p.id}/activities`;
+    const second = (await send('get', `${path}?limit=2&page=2`, owner).expect(200)).body;
+    assert.deepEqual([second.total, second.activities.length], [3, 1]);
+    assert.equal(second.activities[0].action, 'prospect.created');
+    await send('get', `${path}?limit=51`, owner).expect(400);
+    await send('get', `${path}?workspaceId=${workspaceId}`, owner).expect(400);
+
+    const other = (await send('post', BASE, outsider, { name: 'Lain' }).expect(201)).body.workspace;
+    await send('get', `${BASE}/${other.id}/prospects/${p.id}/activities`, outsider).expect(404);
+  });
+
   test('isolasi lintas workspace', async () => {
     const mine = await create();
     const other = (await send('post', BASE, outsider, { name: 'Lain' }).expect(201)).body.workspace;
