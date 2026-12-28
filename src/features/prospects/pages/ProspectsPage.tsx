@@ -9,6 +9,7 @@ import { Modal } from '@/components/ui/Modal';
 import { toast } from '@/components/ui/toast-store';
 import { getErrorMessage } from '@/features/auth/error-message';
 import { currentUserQuery } from '@/features/auth/queries';
+import { ActivityList } from '@/features/prospects/ActivityList';
 import {
   prospectApi,
   prospectsKey,
@@ -208,6 +209,7 @@ function Prospects() {
             onCancel={() => setEditing(null)}
           />
         )}
+        {current && <ActivityList key={current.id} workspaceId={active.id} prospectId={current.id} />}
       </Modal>
 
       <Modal open={removing !== null} title={`Hapus ${removing?.name ?? ''}?`} onClose={() => setRemoving(null)}>

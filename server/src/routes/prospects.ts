@@ -17,6 +17,7 @@ import {
   listProspects,
   updateProspect,
 } from '../services/prospects.js';
+import { listProspectActivities } from '../services/prospect-activities.js';
 
 const actor = (req: Request) => ({
   workspaceId: req.workspace!.id,
@@ -43,6 +44,12 @@ export function prospectRouter() {
     const prospectId = String(req.params.prospectId);
 
     res.json({ prospect: await getProspect(req.workspace!.id, prospectId) });
+  });
+
+  router.get('/:prospectId/activities', async (req, res) => {
+    const prospectId = String(req.params.prospectId);
+
+    res.json({ activities: await listProspectActivities(req.workspace!.id, prospectId) });
   });
 
   router.patch('/:prospectId', validate({ body: updateProspectBody }), async (req, res) => {

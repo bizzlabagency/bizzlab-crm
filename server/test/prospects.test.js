@@ -189,6 +189,24 @@ describe('prospek', () => {
     await send('get', `${url}?sort=email`, owner).expect(400);
   });
 
+  test('riwayat aktivitas: perubahan, perpindahan karena tahap dihapus, isolasi', async () => {
+    const p = await create({ stageId: stages[0].id });
+    await send('patch', `${url}/${p.id}`, owner, { version: p.version, value: 500 }).expect(200);
+    await send('delete', `${BASE}/${workspaceId}/stages/${stages[0].id}?moveTo=${stages[1].id}`, owner).expect(204);
+
+    const path = `${url}/${p.id}/activities`;
+    const { activities } = (await send('get', path, member).expect(200)).body;
+    assert.deepEqual(
+      activities.map((a) => a.action),
+      ['prospect.stage_removed', 'prospect.updated', 'prospect.created'],
+    );
+    assert.deepEqual(activities[0].changes, [
+      { field: 'stageId', before: stages[0].name, after: stages[1].name },
+    ]);
+    assert.deepEqual(activities[1].changes, [{ field: 'value', before: 0, after: 500 }]);
+    await send('get', path, outsider).expect(404);
+  });
+
   test('isolasi lintas workspace', async () => {
     const mine = await create();
     const other = (await send('post', BASE, outsider, { name: 'Lain' }).expect(201)).body.workspace;

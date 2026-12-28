@@ -20,6 +20,15 @@ const prospect = z.object({
 const stage = z.object({ id: z.string(), name: z.string(), type: z.enum(['open', 'won', 'lost']) });
 const page = z.object({ prospects: z.array(prospect), total: z.number(), page: z.number(), limit: z.number() });
 
+const fieldValue = z.union([z.string(), z.number()]).nullable();
+const activity = z.object({
+  id: z.string(),
+  action: z.string(),
+  actorName: z.string(),
+  createdAt: z.string(),
+  changes: z.array(z.object({ field: z.string(), before: fieldValue, after: fieldValue })),
+});
+
 export type Prospect = z.infer<typeof prospect>;
 export type Stage = z.infer<typeof stage>;
 
@@ -65,6 +74,17 @@ export const prospectsQuery = (workspaceId: string, { q, stageId, ownerId, sort,
     placeholderData: keepPreviousData,
   });
 };
+
+// Key di bawah prospectsKey, sehingga ikut diperbarui setelah prospek berubah.
+export const activitiesQuery = (workspaceId: string, prospectId: string) =>
+  queryOptions({
+    queryKey: [...prospectsKey(workspaceId), prospectId, 'activities'],
+    queryFn: async ({ signal }) =>
+      (await api.request(`${base(workspaceId)}/prospects/${prospectId}/activities`, {
+        signal,
+        schema: z.object({ activities: z.array(activity) }),
+      })).activities,
+  });
 
 export const stageApi = {
   create: (workspaceId: string, body: { name: string; type: Stage['type'] }) =>
