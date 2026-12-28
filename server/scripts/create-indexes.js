@@ -1,8 +1,10 @@
 ﻿import { loadEnv } from '../dist/config/env.js';
 import { connectDatabase, disconnectDatabase } from '../dist/db/mongoose.js';
 import { AuditLog } from '../dist/models/audit-log.js';
+import { Interaction } from '../dist/models/interaction.js';
 import { Invitation } from '../dist/models/invitation.js';
 import { Membership } from '../dist/models/membership.js';
+import { Notification } from '../dist/models/notification.js';
 import { Payment } from '../dist/models/payment.js';
 import { Project } from '../dist/models/project.js';
 import { ProjectStatus } from '../dist/models/project-status.js';
@@ -30,6 +32,8 @@ try {
     ProjectStatus,
     Project,
     Payment,
+    Interaction,
+    Notification,
     AuditLog,
   ]) {
     await model.createIndexes();

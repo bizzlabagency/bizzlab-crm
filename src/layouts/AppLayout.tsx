@@ -5,10 +5,18 @@ import { NavLink, Outlet } from 'react-router';
 
 import { LogoutButton } from '@/features/auth/components/LogoutButton';
 import { currentUserQuery } from '@/features/auth/queries';
+import { notificationBadgeQuery } from '@/features/notifications/api';
+import { useWorkspace } from '@/features/workspace/context';
 import { WorkspaceSwitcher } from '@/features/workspace/WorkspaceSwitcher';
 import { navigation } from '@/layouts/navigation';
 
-function NavList({ onNavigate }: { onNavigate?: () => void }) {
+function NavList({
+  notifBadge,
+  onNavigate,
+}: {
+  notifBadge: number;
+  onNavigate?: () => void;
+}) {
   return (
     <nav aria-label="Navigasi utama" className="space-y-1">
       {navigation.map(({ to, label, icon: Icon }) => (
@@ -26,7 +34,15 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
           }
         >
           <Icon size={18} aria-hidden />
-          {label}
+          <span>{label}</span>
+          {to === '/notifications' && notifBadge > 0 && (
+            <span
+              aria-label={`${notifBadge} notifikasi dan follow-up jatuh tempo`}
+              className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-on-primary tabular-nums"
+            >
+              {notifBadge > 99 ? '99+' : notifBadge}
+            </span>
+          )}
         </NavLink>
       ))}
     </nav>
@@ -38,7 +54,11 @@ function Brand() {
 }
 
 export function AppLayout() {
+  const { active } = useWorkspace();
   const { data: user } = useQuery(currentUserQuery);
+  const badge = useQuery(notificationBadgeQuery(active.id));
+  const notifBadge = badge.data?.totalBadge ?? 0;
+
   const drawer = useRef<HTMLDialogElement>(null);
   const closeDrawer = () => drawer.current?.close();
 
@@ -56,7 +76,7 @@ export function AppLayout() {
     <div className="min-h-dvh lg:pl-64">
       <aside className="fixed inset-y-0 left-0 hidden w-64 space-y-6 border-r border-border bg-surface p-4 lg:block">
         <Brand />
-        <NavList />
+        <NavList notifBadge={notifBadge} />
       </aside>
 
       <dialog
@@ -70,7 +90,7 @@ export function AppLayout() {
             <X size={20} aria-hidden />
           </button>
         </div>
-        <NavList onNavigate={closeDrawer} />
+        <NavList notifBadge={notifBadge} onNavigate={closeDrawer} />
       </dialog>
 
       <header className="sticky top-0 flex h-16 items-center gap-3 border-b border-border bg-surface px-4 sm:px-6">

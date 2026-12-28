@@ -5,6 +5,7 @@ import { HomePage } from '@/app/pages/HomePage';
 import { GuestOnly, RequireAuth } from '@/features/auth/guards';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { RegisterPage } from '@/features/auth/pages/RegisterPage';
+import { NotificationsPage } from '@/features/notifications/pages/NotificationsPage';
 import { PaymentsPage } from '@/features/payments/pages/PaymentsPage';
 import { ProjectDetailPage } from '@/features/projects/pages/ProjectDetailPage';
 import { ProjectsPage } from '@/features/projects/pages/ProjectsPage';
@@ -40,6 +41,7 @@ export const router = createBrowserRouter([
                   { path: '/projects/:projectId', Component: ProjectDetailPage },
                   { path: '/project-statuses', Component: ProjectStatusesPage },
                   { path: '/payments', Component: PaymentsPage },
+                  { path: '/notifications', Component: NotificationsPage },
                 ],
               },
             ],

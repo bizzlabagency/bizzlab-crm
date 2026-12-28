@@ -14,6 +14,7 @@ import type {
 } from '../schemas/payment.js';
 import { AppError } from '../utils/app-error.js';
 import { diffChanges, recordAudit } from './audit.js';
+import { notifyUser } from './notifications.js';
 import { lockWorkspace } from './workspace-lock.js';
 
 const AUDIT_FIELDS = [
@@ -43,6 +44,11 @@ interface Actor {
 }
 
 const nameCollator = new Intl.Collator('id', { sensitivity: 'base' });
+const rupiah = new Intl.NumberFormat('id-ID', {
+  style: 'currency',
+  currency: 'IDR',
+  maximumFractionDigits: 0,
+});
 
 const toPublicPayment = (p: PaymentRecord) => ({
   id: p._id.toString(),
@@ -375,6 +381,19 @@ export function createPayment(
           projectId: project._id,
           projectName: project.name,
         },
+      },
+      session,
+    );
+
+    await notifyUser(
+      {
+        workspaceId,
+        recipientId: project.ownerId,
+        actorId,
+        type: 'payment.recorded',
+        title: `Pembayaran baru: ${project.name}`,
+        body: `${created.label} sebesar ${rupiah.format(created.amount)} dicatat.`,
+        targetPath: `/projects/${project._id.toString()}`,
       },
       session,
     );

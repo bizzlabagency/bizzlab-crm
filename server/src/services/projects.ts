@@ -13,6 +13,7 @@ import type {
 } from '../schemas/project.js';
 import { AppError } from '../utils/app-error.js';
 import { diffChanges, recordAudit } from './audit.js';
+import { notifyUser } from './notifications.js';
 import { sumActiveProjectPayments } from './payments.js';
 import { lockWorkspace } from './workspace-lock.js';
 
@@ -237,6 +238,21 @@ export function createProject(input: Actor & { data: CreateProjectBody }) {
       session,
     );
 
+    await notifyUser(
+      {
+        workspaceId,
+        recipientId: created.ownerId,
+        actorId,
+        type: 'project.assigned',
+        title: `Proyek ditugaskan: ${created.name}`,
+        body: created.company
+          ? `Anda ditugaskan sebagai penanggung jawab proyek ${created.name} (${created.company}).`
+          : `Anda ditugaskan sebagai penanggung jawab proyek ${created.name}.`,
+        targetPath: `/projects/${created._id.toString()}`,
+      },
+      session,
+    );
+
     return toPublicProject(created);
   });
 }
@@ -382,6 +398,21 @@ export function convertProspectToProject(
       session,
     );
 
+    await notifyUser(
+      {
+        workspaceId,
+        recipientId: created.ownerId,
+        actorId,
+        type: 'project.assigned',
+        title: `Proyek ditugaskan: ${created.name}`,
+        body: created.company
+          ? `Anda ditugaskan sebagai penanggung jawab proyek ${created.name} (${created.company}).`
+          : `Anda ditugaskan sebagai penanggung jawab proyek ${created.name}.`,
+        targetPath: `/projects/${created._id.toString()}`,
+      },
+      session,
+    );
+
     return toPublicProject(created);
   });
 }
@@ -482,6 +513,22 @@ export function updateProject(
       },
       session,
     );
+
+    if (changes.ownerId && patch.ownerId) {
+      const nextName = patch.name ?? before.name;
+      await notifyUser(
+        {
+          workspaceId,
+          recipientId: patch.ownerId,
+          actorId,
+          type: 'project.assigned',
+          title: `Proyek ditugaskan: ${nextName}`,
+          body: `Anda ditugaskan sebagai penanggung jawab proyek ${nextName}.`,
+          targetPath: `/projects/${before._id.toString()}`,
+        },
+        session,
+      );
+    }
 
     return toPublicProject(await findActive(workspaceId, projectId, session));
   });

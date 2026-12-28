@@ -30,6 +30,7 @@ import { initializeDefaultProjectStatuses } from '../services/project-statuses.j
 import { createSessionService } from '../services/session.js';
 import { initializeDefaultStages } from '../services/stages.js';
 import { AppError } from '../utils/app-error.js';
+import { notificationRouter } from './notifications.js';
 import { workspacePaymentRouter } from './payments.js';
 import { projectStatusRouter } from './project-statuses.js';
 import { projectRouter } from './projects.js';
@@ -249,6 +250,7 @@ export function workspaceRouter({ env }: { env: AppEnv }) {
   router.use('/:workspaceId/projects', requireWorkspace, projectRouter());
   router.use('/:workspaceId/payments', requireWorkspace, workspacePaymentRouter());
   router.use('/:workspaceId/reports', requireWorkspace, reportRouter());
+  router.use('/:workspaceId/notifications', requireWorkspace, notificationRouter());
 
   return router;
 }

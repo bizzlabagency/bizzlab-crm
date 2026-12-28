@@ -7,6 +7,8 @@ import { Modal } from '@/components/ui/Modal';
 import { toast } from '@/components/ui/toast-store';
 import { getErrorMessage } from '@/features/auth/error-message';
 import { currentUserQuery } from '@/features/auth/queries';
+import { InteractionSection } from '@/features/interactions/InteractionSection';
+import { notificationsKey } from '@/features/notifications/api';
 import {
   projectApi,
   projectByProspectQuery,
@@ -55,7 +57,11 @@ function Detail({ prospectId }: { prospectId: string }) {
   const [editing, setEditing] = useState<Prospect | null>(null);
   const [converting, setConverting] = useState(false);
   const [removing, setRemoving] = useState(false);
-  const refresh = () => client.invalidateQueries({ queryKey: prospectsKey(active.id) });
+  const refresh = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: prospectsKey(active.id) }),
+      client.invalidateQueries({ queryKey: notificationsKey(active.id) }),
+    ]);
 
   const save = useMutation({
     mutationFn: ({ target, input }: { target: Prospect; input: ProspectInput }) =>
@@ -209,6 +215,8 @@ function Detail({ prospectId }: { prospectId: string }) {
           </div>
         ))}
       </dl>
+
+      <InteractionSection entityType="prospect" entityId={p.id} />
 
       <ActivityList workspaceId={active.id} prospectId={p.id} />
 

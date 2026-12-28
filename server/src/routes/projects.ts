@@ -20,6 +20,7 @@ import {
   listProjects,
   updateProject,
 } from '../services/projects.js';
+import { interactionRouter } from './interactions.js';
 import { projectPaymentRouter } from './payments.js';
 
 const actor = (req: Request) => ({
@@ -60,6 +61,7 @@ export function projectRouter() {
     },
   );
 
+  router.use('/:projectId/interactions', interactionRouter('project', 'projectId'));
   router.use('/:projectId/payments', projectPaymentRouter());
 
   router.patch('/:projectId', validate({ body: updateProjectBody }), async (req, res) => {

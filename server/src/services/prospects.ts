@@ -10,6 +10,7 @@ import type {
 } from '../schemas/prospect.js';
 import { AppError } from '../utils/app-error.js';
 import { diffChanges, recordAudit } from './audit.js';
+import { notifyUser } from './notifications.js';
 import { lockWorkspace } from './workspace-lock.js';
 
 const AUDIT_FIELDS = [
@@ -205,6 +206,21 @@ export function createProspect(input: Actor & { data: CreateProspectBody }) {
       session,
     );
 
+    await notifyUser(
+      {
+        workspaceId,
+        recipientId: created.ownerId,
+        actorId,
+        type: 'prospect.assigned',
+        title: `Prospek ditugaskan: ${created.name}`,
+        body: created.company
+          ? `Anda ditugaskan sebagai penanggung jawab prospek ${created.name} (${created.company}).`
+          : `Anda ditugaskan sebagai penanggung jawab prospek ${created.name}.`,
+        targetPath: `/prospects/${created._id.toString()}`,
+      },
+      session,
+    );
+
     return toPublicProspect(created);
   });
 }
@@ -267,6 +283,22 @@ export function updateProspect(
       },
       session,
     );
+
+    if (changes.ownerId && data.ownerId) {
+      const nextName = data.name ?? before.name;
+      await notifyUser(
+        {
+          workspaceId,
+          recipientId: data.ownerId,
+          actorId,
+          type: 'prospect.assigned',
+          title: `Prospek ditugaskan: ${nextName}`,
+          body: `Anda ditugaskan sebagai penanggung jawab prospek ${nextName}.`,
+          targetPath: `/prospects/${before._id.toString()}`,
+        },
+        session,
+      );
+    }
 
     return toPublicProspect(await findActive(workspaceId, prospectId, session));
   });

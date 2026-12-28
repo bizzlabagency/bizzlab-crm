@@ -25,6 +25,7 @@ import {
   updateProspect,
 } from '../services/prospects.js';
 import { listProspectActivities } from '../services/prospect-activities.js';
+import { interactionRouter } from './interactions.js';
 
 const actor = (req: Request) => ({
   workspaceId: req.workspace!.id,
@@ -59,6 +60,8 @@ export function prospectRouter() {
 
     res.json(await listProspectActivities(req.workspace!.id, prospectId, query));
   });
+
+  router.use('/:prospectId/interactions', interactionRouter('prospect', 'prospectId'));
 
   router.post('/:prospectId/convert', validate({ body: convertProspectBody }), async (req, res) => {
     const data = req.validated?.body as ConvertProspectBody;
