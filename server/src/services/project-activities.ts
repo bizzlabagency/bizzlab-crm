@@ -6,6 +6,12 @@ import { User } from '../models/user.js';
 import type { ListProjectActivitiesQuery } from '../schemas/project.js';
 import { getProject } from './projects.js';
 
+const PAYMENT_ACTIONS = new Set([
+  'payment.created',
+  'payment.updated',
+  'payment.deleted',
+]);
+
 // Timeline untuk pengguna, dibaca dari audit log. Audit log sendiri tidak diubah.
 export async function listProjectActivities(
   workspaceId: string,
@@ -21,6 +27,8 @@ export async function listProjectActivities(
       { entityType: 'project', entityId: id },
       // Perpindahan akibat status dihapus hanya tercatat di audit status.
       { action: 'project_status.deleted', 'metadata.movedProjectIds': id },
+      // Pencatatan, perubahan, dan pembatalan pembayaran milik proyek ini.
+      { entityType: 'payment', 'metadata.projectId': id },
     ],
   };
   const [logs, total] = await Promise.all([
@@ -66,6 +74,7 @@ export async function listProjectActivities(
     const moved = log.action === 'project_status.deleted';
     const converted =
       log.action === 'project.created' && log.metadata.source === 'prospect_conversion';
+    const isPayment = PAYMENT_ACTIONS.has(log.action);
     // Nama status saat kejadian. Log lama tidak menyimpannya: pakai nama terkini.
     const names = (log.metadata.statusNames ?? {}) as { before?: string; after?: string };
     const changes =
@@ -75,15 +84,23 @@ export async function listProjectActivities(
             before: (field === 'statusId' && names.before) || display(field, c.before),
             after: (field === 'statusId' && names.after) || display(field, c.after),
           }))
-        : moved
-          ? [
-              {
-                field: 'statusId',
-                before: String(log.changes.name?.before ?? statusName(log.entityId)),
-                after: names.after ?? statusName(log.metadata.movedToStatusId),
-              },
-            ]
-          : [];
+        : isPayment
+          ? Object.entries(log.changes)
+              .filter(([field]) => field !== 'currency')
+              .map(([field, c]) => ({
+                field,
+                before: display(field, c.before),
+                after: display(field, c.after),
+              }))
+          : moved
+            ? [
+                {
+                  field: 'statusId',
+                  before: String(log.changes.name?.before ?? statusName(log.entityId)),
+                  after: names.after ?? statusName(log.metadata.movedToStatusId),
+                },
+              ]
+            : [];
 
     return {
       id: String(log._id),

@@ -2,6 +2,7 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 
 import { Button } from '@/components/ui/Button';
 import { getErrorMessage } from '@/features/auth/error-message';
+import { PAYMENT_METHOD_LABEL, type PaymentMethod } from '@/features/payments/api';
 import { formatDateTime, formatRupiah } from '@/features/prospects/format';
 import {
   PROJECT_CATEGORY_LABEL,
@@ -14,6 +15,9 @@ const ACTION: Record<string, string> = {
   'project.converted_from_prospect': 'mengonversi prospek menjadi proyek',
   'project.updated': 'mengubah proyek',
   'project.status_removed': 'menghapus status, proyek dipindahkan',
+  'payment.created': 'mencatat pembayaran',
+  'payment.updated': 'mengubah pembayaran',
+  'payment.deleted': 'menghapus pembayaran',
 };
 
 const FIELD: Record<string, string> = {
@@ -26,13 +30,22 @@ const FIELD: Record<string, string> = {
   currency: 'Mata uang',
   ownerId: 'Penanggung jawab',
   prospectId: 'Prospek asal',
+  label: 'Termin',
+  amount: 'Nominal',
+  paidAt: 'Tanggal bayar',
+  method: 'Metode',
+  notes: 'Catatan',
 };
 
 function format(field: string, value: string | number | null) {
   if (value === null || value === '') return 'kosong';
-  if (field === 'value') return formatRupiah(Number(value));
+  if (field === 'value' || field === 'amount') return formatRupiah(Number(value));
+  if (field === 'paidAt') return formatDateTime(String(value));
   if (field === 'category') {
     return PROJECT_CATEGORY_LABEL[value as ProjectCategory] ?? String(value);
+  }
+  if (field === 'method') {
+    return PAYMENT_METHOD_LABEL[value as PaymentMethod] ?? String(value);
   }
   return String(value);
 }

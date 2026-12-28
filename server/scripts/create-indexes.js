@@ -3,6 +3,7 @@ import { connectDatabase, disconnectDatabase } from '../dist/db/mongoose.js';
 import { AuditLog } from '../dist/models/audit-log.js';
 import { Invitation } from '../dist/models/invitation.js';
 import { Membership } from '../dist/models/membership.js';
+import { Payment } from '../dist/models/payment.js';
 import { Project } from '../dist/models/project.js';
 import { ProjectStatus } from '../dist/models/project-status.js';
 import { Prospect } from '../dist/models/prospect.js';
@@ -28,6 +29,7 @@ try {
     Prospect,
     ProjectStatus,
     Project,
+    Payment,
     AuditLog,
   ]) {
     await model.createIndexes();

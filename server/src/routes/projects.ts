@@ -20,6 +20,7 @@ import {
   listProjects,
   updateProject,
 } from '../services/projects.js';
+import { projectPaymentRouter } from './payments.js';
 
 const actor = (req: Request) => ({
   workspaceId: req.workspace!.id,
@@ -58,6 +59,8 @@ export function projectRouter() {
       res.json(await listProjectActivities(req.workspace!.id, projectId, query));
     },
   );
+
+  router.use('/:projectId/payments', projectPaymentRouter());
 
   router.patch('/:projectId', validate({ body: updateProjectBody }), async (req, res) => {
     const data = req.validated?.body as UpdateProjectBody;

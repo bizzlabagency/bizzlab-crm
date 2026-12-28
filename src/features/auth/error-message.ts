@@ -60,6 +60,19 @@ export function getErrorMessage(error: unknown): string {
     return 'Prospek ini sudah pernah dikonversi menjadi proyek.';
   }
 
+  if (error.code === 'PROJECT_PRO_BONO_NO_PAYMENT') {
+    return 'Proyek Pro Bono tidak menerima pencatatan pembayaran.';
+  }
+  if (error.code === 'PAYMENT_EXCEEDS_PROJECT_VALUE') {
+    return 'Nominal pembayaran melebihi sisa tagihan proyek.';
+  }
+  if (error.code === 'PROJECT_HAS_PAYMENTS_PRO_BONO') {
+    return 'Proyek yang sudah memiliki pembayaran tidak dapat diubah menjadi Pro Bono.';
+  }
+  if (error.code === 'PROJECT_VALUE_BELOW_PAID') {
+    return 'Nilai proyek tidak boleh lebih kecil dari total pembayaran yang sudah tercatat.';
+  }
+
   if (error.code === 'NOT_FOUND') return 'Data tidak ditemukan. Muat ulang halaman.';
   if (error.code === 'CONFLICT') return 'Data sudah ada.';
 

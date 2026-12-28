@@ -13,6 +13,7 @@ import type {
 } from '../schemas/project.js';
 import { AppError } from '../utils/app-error.js';
 import { diffChanges, recordAudit } from './audit.js';
+import { sumActiveProjectPayments } from './payments.js';
 import { lockWorkspace } from './workspace-lock.js';
 
 const AUDIT_FIELDS = [
@@ -423,6 +424,27 @@ export function updateProject(
 
     if (nextCategory === 'pro_bono' && nextValue !== 0) {
       throw proBonoValueInvalid();
+    }
+
+    // Jaga integritas terhadap pembayaran aktif yang sudah tercatat.
+    if (data.category !== undefined || data.value !== undefined) {
+      const totalPaid = await sumActiveProjectPayments(workspaceId, before._id, session);
+      if (nextCategory === 'pro_bono' && totalPaid > 0) {
+        throw new AppError(
+          409,
+          'PROJECT_HAS_PAYMENTS_PRO_BONO',
+          'Proyek yang sudah memiliki pembayaran tidak dapat diubah menjadi Pro Bono',
+          { totalPaid },
+        );
+      }
+      if (nextValue < totalPaid) {
+        throw new AppError(
+          409,
+          'PROJECT_VALUE_BELOW_PAID',
+          'Nilai proyek tidak boleh lebih kecil dari total pembayaran yang sudah tercatat',
+          { totalPaid },
+        );
+      }
     }
 
     const patch =

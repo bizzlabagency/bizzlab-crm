@@ -2,10 +2,10 @@ import { createBrowserRouter } from 'react-router';
 
 import { NotFoundPage, RouteErrorPage } from '@/app/pages/ErrorPages';
 import { HomePage } from '@/app/pages/HomePage';
-import { ModulePage } from '@/app/pages/ModulePage';
 import { GuestOnly, RequireAuth } from '@/features/auth/guards';
 import { LoginPage } from '@/features/auth/pages/LoginPage';
 import { RegisterPage } from '@/features/auth/pages/RegisterPage';
+import { PaymentsPage } from '@/features/payments/pages/PaymentsPage';
 import { ProjectDetailPage } from '@/features/projects/pages/ProjectDetailPage';
 import { ProjectsPage } from '@/features/projects/pages/ProjectsPage';
 import { ProjectStatusesPage } from '@/features/projects/pages/ProjectStatusesPage';
@@ -39,16 +39,7 @@ export const router = createBrowserRouter([
                   { path: '/projects', Component: ProjectsPage },
                   { path: '/projects/:projectId', Component: ProjectDetailPage },
                   { path: '/project-statuses', Component: ProjectStatusesPage },
-                  {
-                    path: '/payments',
-                    element: (
-                      <ModulePage
-                        key="payments"
-                        title="Pembayaran"
-                        headers={['Proyek', 'Status', 'Dibayar', 'Sisa']}
-                      />
-                    ),
-                  },
+                  { path: '/payments', Component: PaymentsPage },
                 ],
               },
             ],

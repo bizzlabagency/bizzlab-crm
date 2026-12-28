@@ -7,6 +7,8 @@ import { Modal } from '@/components/ui/Modal';
 import { toast } from '@/components/ui/toast-store';
 import { getErrorMessage } from '@/features/auth/error-message';
 import { currentUserQuery } from '@/features/auth/queries';
+import { paymentsKey } from '@/features/payments/api';
+import { ProjectPaymentsSection } from '@/features/payments/ProjectPaymentsSection';
 import { formatDateTime, formatRupiah } from '@/features/prospects/format';
 import {
   PROJECT_CATEGORY_LABEL,
@@ -45,7 +47,11 @@ function Detail({ projectId }: { projectId: string }) {
   // Salinan saat form dibuka, supaya version yang dikirim sesuai isian.
   const [editing, setEditing] = useState<Project | null>(null);
   const [removing, setRemoving] = useState(false);
-  const refresh = () => client.invalidateQueries({ queryKey: projectsKey(active.id) });
+  const refresh = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: projectsKey(active.id) }),
+      client.invalidateQueries({ queryKey: paymentsKey(active.id) }),
+    ]);
 
   const save = useMutation({
     mutationFn: ({ target, input }: { target: Project; input: ProjectInput }) =>
@@ -172,6 +178,8 @@ function Detail({ projectId }: { projectId: string }) {
           <dd className="whitespace-pre-wrap break-words">{p.description || '—'}</dd>
         </div>
       </dl>
+
+      <ProjectPaymentsSection projectId={p.id} />
 
       <ProjectActivityList workspaceId={active.id} projectId={p.id} />
 
