@@ -1,6 +1,7 @@
 import { createBrowserRouter } from 'react-router';
 
 import { NotFoundPage, RouteErrorPage } from '@/app/pages/ErrorPages';
+import { RootEntry } from '@/app/RootEntry';
 import { GuestOnly, RequireAuth } from '@/features/auth/guards';
 import { WorkspaceGate } from '@/features/workspace/WorkspaceGate';
 import { AppLayout } from '@/layouts/AppLayout';
@@ -11,7 +12,8 @@ export const router = createBrowserRouter([
     ErrorBoundary: RouteErrorPage,
     children: [
       {
-        Component: RequireAuth,
+        path: '/',
+        Component: RootEntry,
         children: [
           {
             Component: WorkspaceGate,
@@ -20,11 +22,33 @@ export const router = createBrowserRouter([
                 Component: AppLayout,
                 children: [
                   {
-                    path: '/',
+                    index: true,
                     lazy: async () => ({
                       Component: (await import('@/app/pages/HomePage')).HomePage,
                     }),
                   },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      {
+        path: '/landing',
+        lazy: async () => ({
+          Component: (await import('@/features/landing/pages/LandingPage'))
+            .LandingPage,
+        }),
+      },
+      {
+        Component: RequireAuth,
+        children: [
+          {
+            Component: WorkspaceGate,
+            children: [
+              {
+                Component: AppLayout,
+                children: [
                   {
                     path: '/members',
                     lazy: async () => ({

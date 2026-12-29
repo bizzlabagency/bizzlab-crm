@@ -6,20 +6,45 @@
 
   --color-canvas: #f7f8fb;
   --color-surface: #ffffff;
+  --color-surface-alt: #f1f3f9;
   --color-border: #e4e7ee;
+  --color-border-strong: #cbd2e1;
   --color-text: #141a2a;
+  --color-body: #475467;
   --color-muted: #5b6478;
 
-  --color-primary: #4338ca;
-  --color-primary-hover: #3730a3;
+  /* Warna aksen utama mengikuti logo resmi BizzLab (#4132CD) */
+  --color-primary: #4132cd;
+  --color-primary-hover: #3124a8;
   --color-primary-soft: #eef0fe;
   --color-on-primary: #ffffff;
 
-  --color-danger: #b42318;
-  --color-success: #067647;
-  --color-warning: #b54708;
+  /* Permukaan kontras penutup */
+  --color-midnight: #0f1426;
+  --color-midnight-surface: #18203a;
+  --color-midnight-border: #273257;
+  --color-midnight-muted: #a6b0cf;
 
-  --font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Semantik UI & mockup */
+  --color-danger: #b42318;
+  --color-danger-soft: #fef3f2;
+  --color-danger-border: #fecdca;
+
+  --color-success: #067647;
+  --color-success-soft: #ecfdf3;
+  --color-success-border: #abefc6;
+
+  --color-warning: #b54708;
+  --color-warning-soft: #fffaeb;
+  --color-warning-border: #fedf89;
+
+  --color-info: #026aa2;
+  --color-info-soft: #f0f9ff;
+  --color-info-border: #b9e6fe;
+
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @layer base {

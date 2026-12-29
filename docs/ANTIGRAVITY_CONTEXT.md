@@ -81,6 +81,7 @@ Core principles:
 Frontend:
 - React 19, Vite 8 (Rolldown code-splitting), TypeScript (strict)
 - React Router, TanStack Query, Zod, Tailwind CSS, Lucide React
+- GSAP, Lenis (public landing page motion & smooth scrolling)
 - Vitest, oxlint
 
 Backend:
@@ -118,12 +119,22 @@ Completed Phases:
 - Phase 10: Custom Business Categories (Prospect & Project) + Dashboard Category Breakdown.
 - Phase 11: Production Hardening, Workspace Settings UI, Route Lazy-Loading/Code-Splitting & Frontend Tests.
 - Phase 12: Data Export (CSV with formula-injection neutralization) & Printable Billing Summary / Payment Receipts.
+- Phase 13 (V2 — Implemented, pending final verification/commit): Brand Assets (`favicon.svg`, `public/brand/*`), Adaptive Root Entry (`RootEntry.tsx`), and Public Landing Page (`src/features/landing/` with GSAP + Lenis).
 
-## 7. Upcoming Roadmap
+## 7. Upcoming Roadmap (V2 — Feature Maturity & Production Deployment)
 
-### Deferred / Future Updates
+Detailed plan: [ROADMAP_V2.md](./ROADMAP_V2.md).
+
+Active V2 sequence (target: `bizzlabcrm.com`, Railway Singapore, MongoDB Atlas Singapore, Resend):
+- Phase 14: Email Infrastructure (`ConsoleMailer` + `ResendMailer`), Mandatory Email Verification on Register, Forgot/Reset Password, and Workspace Invitation Emails.
+- Phase 15: Account Settings (`/account`: profile, change password, logout all devices), Full Brand Integration (sidebar & print receipts), and Pre-Launch Polish.
+- Phase 16: Production Packaging & Same-Origin Serving (`SERVE_WEB`, Helmet CSP tuned for Google Fonts/GSAP/print, multi-stage `Dockerfile`, `db:indexes` release step, CI Docker build check).
+- Phase 17: Cloud Infrastructure & Deployment (`bizzlabcrm.com` DNS/Cloudflare, MongoDB Atlas, Resend SPF/DKIM/DMARC, Railway Staging → Production).
+- Phase 18: Go-Live Verification & Ops Baseline (uptime monitoring, backup/restore, operations runbook, E2E smoke test).
+
+### Deferred / Future Updates (Post-V2)
 - Dark mode and theme switching.
-- Outbound email / webhook notifications.
+- Outbound webhook notifications & automated reminder emails.
 - Advanced forecasting and custom BI reports.
 
 ## 8. Git & Communication Workflow

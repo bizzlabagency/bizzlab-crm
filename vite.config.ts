@@ -26,6 +26,7 @@ export default defineConfig(({ mode }) => {
               { name: 'vendor-query', test: /node_modules[\\/]@tanstack/ },
               { name: 'vendor-zod', test: /node_modules[\\/]zod/ },
               { name: 'vendor-icons', test: /node_modules[\\/]lucide-react/ },
+              { name: 'vendor-motion', test: /node_modules[\\/](gsap|lenis)/ },
             ],
           },
         },
