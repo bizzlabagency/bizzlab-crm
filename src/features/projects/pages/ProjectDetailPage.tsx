@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { CategoryBadge, StatusBadge } from '@/components/ui/SemanticBadge';
 import { toast } from '@/components/ui/toast-store';
 import { getErrorMessage } from '@/features/auth/error-message';
 import { currentUserQuery } from '@/features/auth/queries';
@@ -26,6 +27,12 @@ import { ProjectForm } from '@/features/projects/ProjectForm';
 import { membersQuery } from '@/features/workspace/api';
 import { useWorkspace } from '@/features/workspace/context';
 import { ApiError } from '@/lib/api';
+import {
+  isEnhancedTheme,
+  resolveCategoryTone,
+  resolveContractTone,
+  resolveProjectStatusTone,
+} from '@/lib/semantic-badges';
 
 export function ProjectDetailPage() {
   const { active } = useWorkspace();
@@ -124,16 +131,56 @@ function Detail({ projectId }: { projectId: string }) {
       : '—'
     : 'Belum ditentukan';
 
-  const fields = [
+  const enhanced = isEnhancedTheme(user?.theme);
+  const statusList = statuses.data ?? [];
+  const currentStatus = statusList.find((s) => s.id === p.statusId);
+  const currentCategory = p.categoryId
+    ? categories.data?.find((c) => c.id === p.categoryId)
+    : undefined;
+
+  const fields: ReadonlyArray<readonly [string, React.ReactNode]> = [
     ['Perusahaan / Klien', p.company || '—'],
-    ['Status', statuses.data?.find((s) => s.id === p.statusId)?.name ?? '—'],
-    ['Kategori', (p.categoryId && categories.data?.find((c) => c.id === p.categoryId)?.name) || '—'],
-    ['Tipe kontrak', PROJECT_CATEGORY_LABEL[p.category]],
+    [
+      'Status',
+      currentStatus ? (
+        <StatusBadge
+          tone={resolveProjectStatusTone(p.statusId, statusList)}
+          enhanced={enhanced}
+        >
+          {currentStatus.name}
+        </StatusBadge>
+      ) : (
+        '—'
+      ),
+    ],
+    [
+      'Kategori',
+      currentCategory ? (
+        <CategoryBadge
+          tone={resolveCategoryTone(currentCategory)}
+          enhanced={enhanced}
+        >
+          {currentCategory.name}
+        </CategoryBadge>
+      ) : (
+        '—'
+      ),
+    ],
+    [
+      'Tipe kontrak',
+      <CategoryBadge
+        key="contract"
+        tone={resolveContractTone(p.category)}
+        enhanced={enhanced && p.category === 'pro_bono'}
+      >
+        {PROJECT_CATEGORY_LABEL[p.category]}
+      </CategoryBadge>,
+    ],
     ['Nilai', formatRupiah(p.value)],
     ['Penanggung jawab', owner],
     ['Dibuat', formatDateTime(p.createdAt)],
     ['Diubah', formatDateTime(p.updatedAt)],
-  ] as const;
+  ];
 
   return (
     <>

@@ -3,90 +3,39 @@ import { Link } from 'react-router';
 import { Card } from '@/components/ui/Card';
 import { formatRupiah } from '@/features/prospects/format';
 import type { DashboardReport } from '@/features/reports/api';
+import {
+  resolveCategoryTone,
+  resolveStageTone,
+  TONE_CLASSES,
+} from '@/lib/semantic-badges';
 
-const STAGE_META = {
-  open: {
-    label: 'Berjalan',
-    bar: 'bg-primary',
-    dot: 'bg-primary',
-    pill: 'border-primary/20 bg-primary-soft text-primary',
-  },
-  won: {
-    label: 'Menang',
-    bar: 'bg-success',
-    dot: 'bg-success',
-    pill: 'border-success-border bg-success-soft text-success',
-  },
-  lost: {
-    label: 'Kalah',
-    bar: 'bg-muted/60',
-    dot: 'bg-muted/60',
-    pill: 'border-border bg-surface-alt text-muted',
-  },
+const STAGE_LABEL = {
+  open: 'Berjalan',
+  won: 'Menang',
+  lost: 'Kalah',
 } as const;
 
-// Palet progresif tiap tahap open pada Tema Pro Studio (acuan visual Landing Page).
-const PRO_OPEN_PALETTE = [
-  {
-    bar: 'bg-info',
-    dot: 'bg-info',
-    pill: 'border-info-border bg-info-soft text-info',
-  },
-  {
-    bar: 'bg-primary',
-    dot: 'bg-primary',
-    pill: 'border-primary/20 bg-primary-soft text-primary',
-  },
-  {
-    bar: 'bg-violet',
-    dot: 'bg-violet',
-    pill: 'border-violet-border bg-violet-soft text-violet',
-  },
-  {
-    bar: 'bg-warning',
-    dot: 'bg-warning',
-    pill: 'border-warning-border bg-warning-soft text-warning',
-  },
-  {
-    bar: 'bg-teal',
-    dot: 'bg-teal',
-    pill: 'border-teal-border bg-teal-soft text-teal',
-  },
-] as const;
-
-const PRO_CATEGORY_BARS = [
-  'bg-info',
-  'bg-primary',
-  'bg-violet',
-  'bg-teal',
-  'bg-warning',
-] as const;
+const DEFAULT_STAGE_TONE = {
+  open: 'primary',
+  won: 'success',
+  lost: 'neutral',
+} as const;
 
 function buildStyledStages(
   stages: DashboardReport['pipeline']['stages'],
-  proStudio: boolean,
+  enhancedColors: boolean,
 ) {
-  let openIndex = 0;
   return stages.map((stage) => {
-    const base = STAGE_META[stage.type];
-    if (proStudio && stage.type === 'open') {
-      const palette =
-        PRO_OPEN_PALETTE[openIndex % PRO_OPEN_PALETTE.length] ?? base;
-      openIndex += 1;
-      return {
-        ...stage,
-        label: base.label,
-        bar: palette.bar,
-        dot: palette.dot,
-        pill: palette.pill,
-      };
-    }
+    const tone = enhancedColors
+      ? resolveStageTone(stage.stageId, stages)
+      : DEFAULT_STAGE_TONE[stage.type];
+    const classes = TONE_CLASSES[tone];
     return {
       ...stage,
-      label: base.label,
-      bar: base.bar,
-      dot: base.dot,
-      pill: base.pill,
+      label: STAGE_LABEL[stage.type],
+      bar: classes.bar,
+      dot: classes.dot,
+      pill: classes.pill,
     };
   });
 }
@@ -94,16 +43,18 @@ function buildStyledStages(
 export function PipelineReportCard({
   pipeline,
   winRate,
-  proStudio = false,
+  enhancedColors = false,
 }: {
   pipeline: DashboardReport['pipeline'];
   winRate: number | null;
-  proStudio?: boolean;
+  enhancedColors?: boolean;
 }) {
-  const maxCount = Math.max(1, ...pipeline.stages.map((s) => s.count));
-  const maxCategoryCount = Math.max(1, ...pipeline.byCategory.map((c) => c.count));
   const totalProspects = pipeline.stages.reduce((sum, s) => sum + s.count, 0);
-  const styledStages = buildStyledStages(pipeline.stages, proStudio);
+  const totalCategoryValue = pipeline.byCategory.reduce(
+    (sum, c) => sum + c.totalValue,
+    0,
+  );
+  const styledStages = buildStyledStages(pipeline.stages, enhancedColors);
 
   const openTotal = pipeline.stages
     .filter((s) => s.type === 'open')
@@ -133,7 +84,7 @@ export function PipelineReportCard({
       {totalProspects > 0 && (
         <div className="mt-4">
           <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-surface-alt">
-            {proStudio ? (
+            {enhancedColors ? (
               styledStages.map((stage) =>
                 stage.count > 0 ? (
                   <div
@@ -193,7 +144,9 @@ export function PipelineReportCard({
         <ul className="mt-4 grid gap-3">
           {styledStages.map((stage) => {
             const widthPct =
-              stage.count > 0 ? Math.max(4, Math.round((stage.count / maxCount) * 100)) : 0;
+              totalProspects > 0 && stage.count > 0
+                ? Math.max(4, Math.round((stage.count / totalProspects) * 100))
+                : 0;
             return (
               <li key={stage.stageId}>
                 <Link
@@ -204,7 +157,7 @@ export function PipelineReportCard({
                     <span className="inline-flex min-w-0 items-center gap-2 font-medium group-hover:text-primary">
                       <span className={`h-2 w-2 shrink-0 rounded-full ${stage.dot}`} />
                       <span className="truncate">{stage.name}</span>
-                      {proStudio ? (
+                      {enhancedColors ? (
                         <span
                           className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${stage.pill}`}
                         >
@@ -248,15 +201,21 @@ export function PipelineReportCard({
           <p className="mt-2 text-sm text-muted">Belum ada prospek berkategori.</p>
         ) : (
           <ul className="mt-2.5 grid gap-2.5">
-            {pipeline.byCategory.map((cat, idx) => {
-              const widthPct = Math.max(
-                6,
-                Math.round((cat.count / maxCategoryCount) * 100),
-              );
+            {pipeline.byCategory.map((cat) => {
               const sharePct =
-                totalProspects > 0 ? Math.round((cat.count / totalProspects) * 100) : 0;
-              const barColor = proStudio
-                ? PRO_CATEGORY_BARS[idx % PRO_CATEGORY_BARS.length]
+                totalCategoryValue > 0
+                  ? Math.round((cat.totalValue / totalCategoryValue) * 100)
+                  : totalProspects > 0
+                    ? Math.round((cat.count / totalProspects) * 100)
+                    : 0;
+              const widthPct =
+                sharePct > 0
+                  ? Math.max(2, sharePct)
+                  : totalCategoryValue > 0 && cat.totalValue > 0
+                    ? 2
+                    : 0;
+              const barColor = enhancedColors
+                ? TONE_CLASSES[resolveCategoryTone(cat)].bar
                 : 'bg-info';
               return (
                 <li key={cat.categoryId}>
@@ -269,7 +228,7 @@ export function PipelineReportCard({
                         {cat.name}
                       </span>
                       <span className="shrink-0 text-xs text-muted tabular-nums">
-                        {cat.count} ({sharePct}%) · {formatRupiah(cat.totalValue)}
+                        {cat.count} · {formatRupiah(cat.totalValue)} ({sharePct}%)
                       </span>
                     </div>
                     <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-alt">

@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { CategoryBadge, StatusBadge } from '@/components/ui/SemanticBadge';
 import { toast } from '@/components/ui/toast-store';
 import { getErrorMessage } from '@/features/auth/error-message';
 import { currentUserQuery } from '@/features/auth/queries';
@@ -32,6 +33,11 @@ import { ProspectForm } from '@/features/prospects/ProspectForm';
 import { membersQuery } from '@/features/workspace/api';
 import { useWorkspace } from '@/features/workspace/context';
 import { ApiError } from '@/lib/api';
+import {
+  isEnhancedTheme,
+  resolveCategoryTone,
+  resolveStageTone,
+} from '@/lib/semantic-badges';
 
 export function ProspectDetailPage() {
   const { active } = useWorkspace();
@@ -157,18 +163,44 @@ function Detail({ prospectId }: { prospectId: string }) {
       ? (members.data.find((m) => m.userId === p.ownerId)?.name ?? 'Bukan anggota lagi')
       : '—'
     : 'Belum ditentukan';
-  const fields = [
+  const enhanced = isEnhancedTheme(user?.theme);
+  const stageList = stages.data ?? [];
+  const fields: ReadonlyArray<readonly [string, React.ReactNode]> = [
     ['Perusahaan', p.company || '—'],
     ['Email', p.email || '—'],
     ['Telepon', p.phone || '—'],
-    ['Tahap', currentStage?.name ?? '—'],
-    ['Kategori', currentCategory?.name ?? '—'],
+    [
+      'Tahap',
+      currentStage ? (
+        <StatusBadge
+          tone={resolveStageTone(p.stageId, stageList)}
+          enhanced={enhanced}
+        >
+          {currentStage.name}
+        </StatusBadge>
+      ) : (
+        '—'
+      ),
+    ],
+    [
+      'Kategori',
+      currentCategory ? (
+        <CategoryBadge
+          tone={resolveCategoryTone(currentCategory)}
+          enhanced={enhanced}
+        >
+          {currentCategory.name}
+        </CategoryBadge>
+      ) : (
+        '—'
+      ),
+    ],
     ['Nilai', formatRupiah(p.value)],
     ['Penanggung jawab', owner],
     ['Follow-up', formatDateTime(p.nextFollowUpAt)],
     ['Dibuat', formatDateTime(p.createdAt)],
     ['Diubah', formatDateTime(p.updatedAt)],
-  ] as const;
+  ];
 
   return (
     <>

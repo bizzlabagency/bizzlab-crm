@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
+import { CategoryBadge, StatusBadge } from '@/components/ui/SemanticBadge';
 import { toast } from '@/components/ui/toast-store';
 import { getErrorMessage } from '@/features/auth/error-message';
 import { currentUserQuery } from '@/features/auth/queries';
@@ -23,6 +24,11 @@ import { formatDateTime, formatRupiah } from '@/features/prospects/format';
 import { ProspectForm } from '@/features/prospects/ProspectForm';
 import { membersQuery } from '@/features/workspace/api';
 import { useWorkspace } from '@/features/workspace/context';
+import {
+  isEnhancedTheme,
+  resolveCategoryTone,
+  resolveStageTone,
+} from '@/lib/semantic-badges';
 
 export function ProspectsPage() {
   const { active } = useWorkspace();
@@ -98,9 +104,12 @@ function Prospects() {
     save.reset();
     setEditing(next);
   };
-  const stageName = (id: string) => stages.data?.find((s) => s.id === id)?.name ?? '—';
-  const categoryName = (id: string | null) =>
-    (id && categories.data?.find((c) => c.id === id)?.name) || '—';
+  const stageList = stages.data ?? [];
+  const categoryList = categories.data ?? [];
+  const enhanced = isEnhancedTheme(user?.theme);
+  const stageName = (id: string) => stageList.find((s) => s.id === id)?.name ?? '—';
+  const findCategory = (id: string | null) =>
+    id ? categoryList.find((c) => c.id === id) : undefined;
   const pages = Math.max(1, Math.ceil((list.data?.total ?? 0) / (list.data?.limit ?? 20)));
   const error = list.error ?? stages.error ?? categories.error;
   const filtered =
@@ -158,7 +167,7 @@ function Prospects() {
           aria-label="Cari prospek"
           placeholder="Cari nama, perusahaan, email, telepon"
           maxLength={100}
-          className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm"
+          className="h-11 min-w-52 flex-1 rounded-lg border border-border bg-surface px-3 text-sm"
         />
         <select
           aria-label="Filter tahap"
@@ -229,8 +238,32 @@ function Prospects() {
               </Link>
             ),
           },
-          { header: 'Tahap', cell: (p) => stageName(p.stageId) },
-          { header: 'Kategori', cell: (p) => categoryName(p.categoryId) },
+          {
+            header: 'Tahap',
+            cell: (p) => (
+              <StatusBadge
+                tone={resolveStageTone(p.stageId, stageList)}
+                enhanced={enhanced}
+              >
+                {stageName(p.stageId)}
+              </StatusBadge>
+            ),
+          },
+          {
+            header: 'Kategori',
+            cell: (p) => {
+              const cat = findCategory(p.categoryId);
+              if (!cat) return '—';
+              return (
+                <CategoryBadge
+                  tone={resolveCategoryTone(cat)}
+                  enhanced={enhanced}
+                >
+                  {cat.name}
+                </CategoryBadge>
+              );
+            },
+          },
           { header: 'Nilai', align: 'right', cell: (p) => formatRupiah(p.value) },
           { header: 'Follow-up', cell: (p) => formatDateTime(p.nextFollowUpAt) },
           {

@@ -8,55 +8,17 @@ import {
 } from '@/features/projects/api';
 import { formatRupiah } from '@/features/prospects/format';
 import type { DashboardReport } from '@/features/reports/api';
+import {
+  resolveCategoryTone,
+  resolveProjectStatusTone,
+  TONE_CLASSES,
+} from '@/lib/semantic-badges';
 
-const STATUS_STYLE = {
-  active: {
-    bar: 'bg-primary',
-    dot: 'bg-primary',
-    pill: 'border-primary/20 bg-primary-soft text-primary',
-  },
-  completed: {
-    bar: 'bg-success',
-    dot: 'bg-success',
-    pill: 'border-success-border bg-success-soft text-success',
-  },
-  cancelled: {
-    bar: 'bg-muted/60',
-    dot: 'bg-muted/60',
-    pill: 'border-border bg-surface-alt text-muted',
-  },
+const DEFAULT_STATUS_TONE = {
+  active: 'primary',
+  completed: 'success',
+  cancelled: 'neutral',
 } as const;
-
-const PRO_ACTIVE_PALETTE = [
-  {
-    bar: 'bg-info',
-    dot: 'bg-info',
-    pill: 'border-info-border bg-info-soft text-info',
-  },
-  {
-    bar: 'bg-primary',
-    dot: 'bg-primary',
-    pill: 'border-primary/20 bg-primary-soft text-primary',
-  },
-  {
-    bar: 'bg-violet',
-    dot: 'bg-violet',
-    pill: 'border-violet-border bg-violet-soft text-violet',
-  },
-  {
-    bar: 'bg-teal',
-    dot: 'bg-teal',
-    pill: 'border-teal-border bg-teal-soft text-teal',
-  },
-] as const;
-
-const PRO_CATEGORY_BARS = [
-  'bg-primary',
-  'bg-violet',
-  'bg-info',
-  'bg-teal',
-  'bg-warning',
-] as const;
 
 const PAYMENT_STATUS_STYLE: Record<
   PaymentStatus,
@@ -88,46 +50,36 @@ const PAYMENT_STATUS_ORDER: readonly PaymentStatus[] = ['paid', 'partial', 'unpa
 
 function buildStyledStatuses(
   statuses: DashboardReport['projects']['byStatus'],
-  proStudio: boolean,
+  enhancedColors: boolean,
 ) {
-  let activeIdx = 0;
   return statuses.map((status) => {
-    const base = STATUS_STYLE[status.type];
-    if (proStudio && status.type === 'active') {
-      const palette =
-        PRO_ACTIVE_PALETTE[activeIdx % PRO_ACTIVE_PALETTE.length] ?? base;
-      activeIdx += 1;
-      return {
-        ...status,
-        bar: palette.bar,
-        dot: palette.dot,
-        pill: palette.pill,
-      };
-    }
+    const tone = enhancedColors
+      ? resolveProjectStatusTone(status.statusId, statuses)
+      : DEFAULT_STATUS_TONE[status.type];
+    const classes = TONE_CLASSES[tone];
     return {
       ...status,
-      bar: base.bar,
-      dot: base.dot,
-      pill: base.pill,
+      bar: classes.bar,
+      dot: classes.dot,
+      pill: classes.pill,
     };
   });
 }
 
 export function ProjectPerformanceCard({
   projects,
-  proStudio = false,
+  enhancedColors = false,
 }: {
   projects: DashboardReport['projects'];
-  proStudio?: boolean;
+  enhancedColors?: boolean;
 }) {
-  const maxCount = Math.max(1, ...projects.byStatus.map((s) => s.count));
-  const maxCategoryCount = Math.max(
-    1,
-    ...projects.byBusinessCategory.map((c) => c.count),
-  );
   const totalProjects =
     projects.byCategory.regular.count + projects.byCategory.pro_bono.count;
-  const styledStatuses = buildStyledStatuses(projects.byStatus, proStudio);
+  const totalCategoryValue = projects.byBusinessCategory.reduce(
+    (sum, c) => sum + c.totalValue,
+    0,
+  );
+  const styledStatuses = buildStyledStatuses(projects.byStatus, enhancedColors);
 
   return (
     <Card className="p-5 sm:p-6">
@@ -151,7 +103,9 @@ export function ProjectPerformanceCard({
         <ul className="mt-4 grid gap-3">
           {styledStatuses.map((status) => {
             const widthPct =
-              status.count > 0 ? Math.max(4, Math.round((status.count / maxCount) * 100)) : 0;
+              totalProjects > 0 && status.count > 0
+                ? Math.max(4, Math.round((status.count / totalProjects) * 100))
+                : 0;
             return (
               <li key={status.statusId}>
                 <Link
@@ -162,7 +116,7 @@ export function ProjectPerformanceCard({
                     <span className="inline-flex min-w-0 items-center gap-2 font-medium group-hover:text-primary">
                       <span className={`h-2 w-2 shrink-0 rounded-full ${status.dot}`} />
                       <span className="truncate">{status.name}</span>
-                      {proStudio ? (
+                      {enhancedColors ? (
                         <span
                           className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${status.pill}`}
                         >
@@ -206,15 +160,21 @@ export function ProjectPerformanceCard({
           <p className="mt-2 text-sm text-muted">Belum ada proyek berkategori.</p>
         ) : (
           <ul className="mt-2.5 grid gap-2.5">
-            {projects.byBusinessCategory.map((cat, idx) => {
-              const widthPct = Math.max(
-                6,
-                Math.round((cat.count / maxCategoryCount) * 100),
-              );
+            {projects.byBusinessCategory.map((cat) => {
               const sharePct =
                 totalProjects > 0 ? Math.round((cat.count / totalProjects) * 100) : 0;
-              const barColor = proStudio
-                ? PRO_CATEGORY_BARS[idx % PRO_CATEGORY_BARS.length]
+              const valueSharePct =
+                totalCategoryValue > 0
+                  ? Math.round((cat.totalValue / totalCategoryValue) * 100)
+                  : sharePct;
+              const widthPct =
+                valueSharePct > 0
+                  ? Math.max(2, valueSharePct)
+                  : totalCategoryValue > 0 && cat.totalValue > 0
+                    ? 2
+                    : 0;
+              const barColor = enhancedColors
+                ? TONE_CLASSES[resolveCategoryTone(cat)].bar
                 : 'bg-primary';
               return (
                 <li key={cat.categoryId}>
@@ -227,7 +187,7 @@ export function ProjectPerformanceCard({
                         {cat.name}
                       </span>
                       <span className="shrink-0 text-xs text-muted tabular-nums">
-                        {cat.count} ({sharePct}%) · {formatRupiah(cat.totalValue)}
+                        {cat.count} · {formatRupiah(cat.totalValue)} ({valueSharePct}%)
                       </span>
                     </div>
                     <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-alt">
@@ -272,9 +232,9 @@ export function ProjectPerformanceCard({
               <span className="bizzlab-kpi-value block text-lg font-semibold tabular-nums">
                 {projects.byPaymentStatus[key]}
               </span>
-              <span className="mt-0.5 inline-flex items-center justify-center gap-1 text-xs text-muted">
-                <span className={`h-1.5 w-1.5 rounded-full ${PAYMENT_STATUS_STYLE[key].dot}`} />
-                {PAYMENT_STATUS_LABEL[key]}
+              <span className="mt-0.5 inline-flex items-center justify-center gap-1.5 text-xs leading-tight text-muted">
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${PAYMENT_STATUS_STYLE[key].dot}`} />
+                <span className="whitespace-nowrap">{PAYMENT_STATUS_LABEL[key]}</span>
               </span>
             </Link>
           ))}

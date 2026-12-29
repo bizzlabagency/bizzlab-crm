@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { CheckCircle2, FolderKanban, Wallet } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
@@ -6,7 +7,9 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DataTable } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { CategoryBadge, StatusBadge } from '@/components/ui/SemanticBadge';
 import { getErrorMessage } from '@/features/auth/error-message';
+import { currentUserQuery } from '@/features/auth/queries';
 import { downloadWorkspaceCsv } from '@/features/exports/download';
 import {
   PAYMENT_STATUS_LABEL,
@@ -16,6 +19,11 @@ import {
 import { PROJECT_CATEGORY_LABEL } from '@/features/projects/api';
 import { formatDateTime, formatRupiah } from '@/features/prospects/format';
 import { useWorkspace } from '@/features/workspace/context';
+import {
+  isEnhancedTheme,
+  resolveContractTone,
+  resolvePaymentStatusTone,
+} from '@/lib/semantic-badges';
 
 export function PaymentsPage() {
   const { active } = useWorkspace();
@@ -25,6 +33,8 @@ export function PaymentsPage() {
 
 function Payments() {
   const { active } = useWorkspace();
+  const { data: user } = useQuery(currentUserQuery);
+  const enhanced = isEnhancedTheme(user?.theme);
   const [params, setParams] = useSearchParams();
   const filters = {
     q: params.get('q') ?? '',
@@ -85,30 +95,57 @@ function Payments() {
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
         <Card className="p-5 sm:p-5">
-          <p className="text-sm text-muted">Total nilai proyek</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-medium text-muted">Total nilai proyek</p>
+            {enhanced && (
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                <FolderKanban size={16} aria-hidden />
+              </span>
+            )}
+          </div>
+          <p className="bizzlab-kpi-value mt-2 text-2xl font-bold tabular-nums">
             {summary ? formatRupiah(summary.totalProjectValue) : '—'}
           </p>
           {summary && (
-            <p className="mt-1 text-xs text-muted">
+            <p className="mt-1.5 text-xs text-muted">
               {summary.counts.unpaid} belum dibayar · {summary.counts.partial} sebagian ·{' '}
               {summary.counts.paid} lunas · {summary.counts.n_a} N/A
             </p>
           )}
         </Card>
         <Card className="p-5 sm:p-5">
-          <p className="text-sm text-muted">Total dibayar</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-medium text-muted">Total dibayar</p>
+            {enhanced && (
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-success-soft text-success">
+                <CheckCircle2 size={16} aria-hidden />
+              </span>
+            )}
+          </div>
+          <p className="bizzlab-kpi-value mt-2 text-2xl font-bold tabular-nums">
             {summary ? formatRupiah(summary.totalPaid) : '—'}
           </p>
-          <p className="mt-1 text-xs text-muted">Akumulasi pembayaran proyek aktif</p>
+          <p className="mt-1.5 text-xs text-muted">Akumulasi pembayaran proyek aktif</p>
         </Card>
         <Card className="p-5 sm:p-5">
-          <p className="text-sm text-muted">Total sisa tagihan</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-medium text-muted">Total sisa tagihan</p>
+            {enhanced && (
+              <span
+                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${
+                  (summary?.totalOutstanding ?? 0) > 0
+                    ? 'bg-warning-soft text-warning'
+                    : 'bg-success-soft text-success'
+                }`}
+              >
+                <Wallet size={16} aria-hidden />
+              </span>
+            )}
+          </div>
+          <p className="bizzlab-kpi-value mt-2 text-2xl font-bold tabular-nums">
             {summary ? formatRupiah(summary.totalOutstanding) : '—'}
           </p>
-          <p className="mt-1 text-xs text-muted">Tidak termasuk proyek Pro Bono</p>
+          <p className="mt-1.5 text-xs text-muted">Tidak termasuk proyek Pro Bono</p>
         </Card>
       </div>
 
@@ -129,7 +166,7 @@ function Payments() {
           aria-label="Cari proyek"
           placeholder="Cari nama proyek atau perusahaan"
           maxLength={100}
-          className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm"
+          className="h-11 min-w-52 flex-1 rounded-lg border border-border bg-surface px-3 text-sm"
         />
         <select
           aria-label="Filter status pembayaran"
@@ -219,10 +256,24 @@ function Payments() {
           {
             header: 'Status',
             cell: (item) => (
-              <div>
-                <span className="block font-medium">
-                  {PAYMENT_STATUS_LABEL[item.paymentStatus]}
-                </span>
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <StatusBadge
+                    tone={resolvePaymentStatusTone(item.paymentStatus)}
+                    enhanced={enhanced}
+                    className={enhanced ? '' : 'font-medium'}
+                  >
+                    {PAYMENT_STATUS_LABEL[item.paymentStatus]}
+                  </StatusBadge>
+                  {enhanced && item.category === 'pro_bono' && (
+                    <CategoryBadge
+                      tone={resolveContractTone(item.category)}
+                      enhanced={enhanced}
+                    >
+                      Pro Bono
+                    </CategoryBadge>
+                  )}
+                </div>
                 <span className="block text-xs text-muted">
                   {item.category === 'pro_bono'
                     ? 'Pro Bono'

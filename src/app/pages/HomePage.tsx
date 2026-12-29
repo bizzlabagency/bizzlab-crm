@@ -27,6 +27,7 @@ import { ProjectPerformanceCard } from '@/features/reports/components/ProjectPer
 import { RecentActivityCard } from '@/features/reports/components/RecentActivityCard';
 import { RevenueReportCard } from '@/features/reports/components/RevenueReportCard';
 import { useWorkspace } from '@/features/workspace/context';
+import { isEnhancedTheme } from '@/lib/semantic-badges';
 
 const VALID_RANGES = new Set<ReportRange>(['30d', '90d', '12m', 'all']);
 const RANGE_TABS: ReadonlyArray<{ value: ReportRange; shortLabel: string }> = [
@@ -49,6 +50,7 @@ function Dashboard() {
   const rawRange = params.get('range') as ReportRange | null;
   const range: ReportRange = rawRange && VALID_RANGES.has(rawRange) ? rawRange : '12m';
   const isProStudio = user?.theme === 'pro';
+  const enhancedColors = isEnhancedTheme(user?.theme);
 
   const reportQuery = useQuery(dashboardReportQuery(active.id, range));
   const followUpQuery = useQuery(followUpsQuery(active.id, 'mine'));
@@ -348,11 +350,11 @@ function Dashboard() {
           <PipelineReportCard
             pipeline={report.pipeline}
             winRate={report.overview.winRate}
-            proStudio={isProStudio}
+            enhancedColors={enhancedColors}
           />
           <ProjectPerformanceCard
             projects={report.projects}
-            proStudio={isProStudio}
+            enhancedColors={enhancedColors}
           />
           <RevenueReportCard
             revenue={report.revenue}

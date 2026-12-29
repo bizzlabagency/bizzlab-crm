@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Modal } from '@/components/ui/Modal';
+import { CategoryBadge, StatusBadge } from '@/components/ui/SemanticBadge';
 import { toast } from '@/components/ui/toast-store';
 import { getErrorMessage } from '@/features/auth/error-message';
 import { currentUserQuery } from '@/features/auth/queries';
@@ -24,6 +25,12 @@ import {
 import { ProjectForm } from '@/features/projects/ProjectForm';
 import { membersQuery } from '@/features/workspace/api';
 import { useWorkspace } from '@/features/workspace/context';
+import {
+  isEnhancedTheme,
+  resolveCategoryTone,
+  resolveContractTone,
+  resolveProjectStatusTone,
+} from '@/lib/semantic-badges';
 
 export function ProjectsPage() {
   const { active } = useWorkspace();
@@ -107,9 +114,12 @@ function Projects() {
     save.reset();
     setEditing(next);
   };
-  const statusName = (id: string) => statuses.data?.find((s) => s.id === id)?.name ?? '—';
-  const categoryName = (id: string | null) =>
-    (id && categories.data?.find((c) => c.id === id)?.name) || '—';
+  const statusList = statuses.data ?? [];
+  const categoryList = categories.data ?? [];
+  const enhanced = isEnhancedTheme(user?.theme);
+  const statusName = (id: string) => statusList.find((s) => s.id === id)?.name ?? '—';
+  const findCategory = (id: string | null) =>
+    id ? categoryList.find((c) => c.id === id) : undefined;
   const pages = Math.max(1, Math.ceil((list.data?.total ?? 0) / (list.data?.limit ?? 20)));
   const error = list.error ?? statuses.error ?? categories.error;
   const filtered =
@@ -175,7 +185,7 @@ function Projects() {
           aria-label="Cari proyek"
           placeholder="Cari nama, perusahaan, deskripsi"
           maxLength={100}
-          className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm"
+          className="h-11 min-w-52 flex-1 rounded-lg border border-border bg-surface px-3 text-sm"
         />
         <select
           aria-label="Filter status"
@@ -286,17 +296,48 @@ function Projects() {
               </Link>
             ),
           },
-          { header: 'Status', cell: (p) => statusName(p.statusId) },
+          {
+            header: 'Status',
+            cell: (p) => (
+              <StatusBadge
+                tone={resolveProjectStatusTone(p.statusId, statusList)}
+                enhanced={enhanced}
+              >
+                {statusName(p.statusId)}
+              </StatusBadge>
+            ),
+          },
           {
             header: 'Kategori',
-            cell: (p) => (
-              <div>
-                <span className="block">{categoryName(p.categoryId)}</span>
-                <span className="block text-xs text-muted">
-                  {PROJECT_CATEGORY_LABEL[p.category]}
-                </span>
-              </div>
-            ),
+            cell: (p) => {
+              const cat = findCategory(p.categoryId);
+              return (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {cat ? (
+                    <CategoryBadge
+                      tone={resolveCategoryTone(cat)}
+                      enhanced={enhanced}
+                    >
+                      {cat.name}
+                    </CategoryBadge>
+                  ) : (
+                    <span>—</span>
+                  )}
+                  {enhanced && p.category === 'pro_bono' ? (
+                    <CategoryBadge
+                      tone={resolveContractTone(p.category)}
+                      enhanced={enhanced}
+                    >
+                      {PROJECT_CATEGORY_LABEL[p.category]}
+                    </CategoryBadge>
+                  ) : (
+                    <span className="block w-full text-xs text-muted">
+                      {PROJECT_CATEGORY_LABEL[p.category]}
+                    </span>
+                  )}
+                </div>
+              );
+            },
           },
           { header: 'Nilai', align: 'right', cell: (p) => formatRupiah(p.value) },
           {
