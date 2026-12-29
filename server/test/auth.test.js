@@ -422,7 +422,7 @@ describe('authentication', () => {
 
     assert.deepEqual(
       Object.keys(res.body.user).sort(),
-      ['createdAt', 'email', 'emailVerifiedAt', 'id', 'name', 'plan', 'planExpiresAt'],
+      ['createdAt', 'email', 'emailVerifiedAt', 'id', 'name', 'plan', 'planExpiresAt', 'theme'],
     );
 
     const cookies = res.headers['set-cookie'];

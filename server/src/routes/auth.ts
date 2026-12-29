@@ -3,6 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import mongoose from 'mongoose';
 
 import type { AppEnv } from '../config/env.js';
+import { PLAN_LIMITS, resolveEffectivePlan } from '../config/plans.js';
 
 import { authenticate } from '../middleware/authenticate.js';
 import { validate } from '../middleware/validate.js';
@@ -22,6 +23,7 @@ import {
   resendVerificationBody,
   resetPasswordBody,
   updateProfileBody,
+  updateThemeBody,
   verifyEmailBody,
   type ChangePasswordBody,
   type ForgotPasswordBody,
@@ -30,6 +32,7 @@ import {
   type ResendVerificationBody,
   type ResetPasswordBody,
   type UpdateProfileBody,
+  type UpdateThemeBody,
   type VerifyEmailBody,
 } from '../schemas/auth.js';
 
@@ -39,6 +42,7 @@ import {
   isWithinTokenCooldown,
   issueAuthToken,
 } from '../services/auth-tokens.js';
+import { createPlanLimitError } from '../services/entitlements.js';
 import {
   buildPasswordResetMessage,
   buildVerifyEmailMessage,
@@ -544,6 +548,48 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
 
       res.json({
         user: toPublicUser(user as UserDocument),
+      });
+    },
+  );
+
+  // UPDATE THEME (Pro-gated di server)
+  router.patch(
+    '/theme',
+    authenticate(sessions),
+    validate({ body: updateThemeBody }),
+    async (req, res) => {
+      const { theme } = req.validated?.body as UpdateThemeBody;
+
+      const existing = await User.findById(req.user!.id);
+      if (!existing) {
+        throw new AppError(404, 'NOT_FOUND', 'Akun tidak ditemukan');
+      }
+
+      const effectivePlan = resolveEffectivePlan(existing);
+      const allowedThemes = PLAN_LIMITS[effectivePlan].allowedThemes;
+
+      if (!allowedThemes.includes(theme)) {
+        throw createPlanLimitError({
+          feature: 'theme_customization',
+          current: 0,
+          limit: 0,
+          message:
+            'Paket Free hanya mendukung tema Default. Upgrade ke Pro untuk membuka Dark Mode dan Tema Pro Studio.',
+        });
+      }
+
+      const updated = await User.findByIdAndUpdate(
+        existing._id,
+        { $set: { theme } },
+        { returnDocument: 'after' },
+      );
+
+      if (!updated) {
+        throw new AppError(404, 'NOT_FOUND', 'Akun tidak ditemukan');
+      }
+
+      res.json({
+        user: toPublicUser(updated as UserDocument),
       });
     },
   );

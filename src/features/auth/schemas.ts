@@ -73,6 +73,7 @@ export const changePasswordFormSchema = z
   });
 
 export const userPlanSchema = z.enum(['free', 'pro']);
+export const userThemeSchema = z.enum(['default', 'dark', 'pro']);
 
 export const userSchema = z.object({
   id: z.string(),
@@ -81,10 +82,12 @@ export const userSchema = z.object({
   emailVerifiedAt: z.string().nullable().optional(),
   plan: userPlanSchema.default('free'),
   planExpiresAt: z.string().nullable().optional(),
+  theme: userThemeSchema.default('default'),
   createdAt: z.string(),
 });
 
 export type UserPlan = z.infer<typeof userPlanSchema>;
+export type UserTheme = z.infer<typeof userThemeSchema>;
 export type User = z.infer<typeof userSchema>;
 export type LoginValues = z.infer<typeof loginFormSchema>;
 export type RegisterValues = z.infer<typeof registerFormSchema>;

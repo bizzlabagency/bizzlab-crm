@@ -379,4 +379,68 @@ describe('Phase 15: account settings, plans & entitlements', () => {
     assert.equal(second.workspacesUpdated, 0);
     assert.equal(second.defaultStagesMarked, 0);
   });
+
+  test('Phase 16: tema Dark & Pro Studio hanya untuk akun Pro + graceful downgrade ke default', async () => {
+    const user = await createAccount('theme@example.com');
+
+    // Akun Free default di tema 'default'.
+    const meFree = await send('get', '/api/v1/auth/me', user.cookie).expect(200);
+    assert.equal(meFree.body.user.theme, 'default');
+
+    // Akun Free ditolak saat mencoba mengubah ke dark atau pro.
+    for (const theme of ['dark', 'pro']) {
+      const blocked = await send('patch', '/api/v1/auth/theme', user.cookie, {
+        theme,
+      }).expect(403);
+      assert.equal(blocked.body.error.code, 'PLAN_LIMIT_EXCEEDED');
+      assert.equal(blocked.body.error.details.feature, 'theme_customization');
+    }
+
+    // Input tidak valid ditolak 400.
+    await send('patch', '/api/v1/auth/theme', user.cookie, {
+      theme: 'neon',
+    }).expect(400);
+
+    // Upgrade ke Pro -> bisa ganti ke dark & pro.
+    await setUserPlan({
+      email: user.email,
+      plan: 'pro',
+      expiresAt: new Date(Date.now() + 86_400_000),
+      source: 'manual_cli',
+      note: 'Test tema Pro',
+    });
+
+    const darkRes = await send('patch', '/api/v1/auth/theme', user.cookie, {
+      theme: 'dark',
+    }).expect(200);
+    assert.equal(darkRes.body.user.theme, 'dark');
+
+    const proRes = await send('patch', '/api/v1/auth/theme', user.cookie, {
+      theme: 'pro',
+    }).expect(200);
+    assert.equal(proRes.body.user.theme, 'pro');
+
+    // Simulasi Pro habis -> tema efektif otomatis kembali ke 'default'.
+    await User.updateOne(
+      { _id: user.id },
+      { $set: { planExpiresAt: new Date(Date.now() - 1000) } },
+    );
+
+    const afterExpire = await send('get', '/api/v1/auth/me', user.cookie).expect(200);
+    assert.equal(afterExpire.body.user.plan, 'free');
+    assert.equal(afterExpire.body.user.theme, 'default');
+
+    // Perpanjang Pro lagi -> preferensi tema 'pro' otomatis aktif kembali.
+    await setUserPlan({
+      email: user.email,
+      plan: 'pro',
+      expiresAt: new Date(Date.now() + 30 * 86_400_000),
+      source: 'manual_cli',
+      note: 'Perpanjang Pro',
+    });
+
+    const afterRenew = await send('get', '/api/v1/auth/me', user.cookie).expect(200);
+    assert.equal(afterRenew.body.user.plan, 'pro');
+    assert.equal(afterRenew.body.user.theme, 'pro');
+  });
 });

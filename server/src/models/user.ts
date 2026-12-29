@@ -4,8 +4,11 @@ import mongoose, { type HydratedDocument } from 'mongoose';
 import {
   resolveEffectivePlan,
   resolveEffectivePlanExpiresAt,
+  resolveEffectiveTheme,
   USER_PLANS,
+  USER_THEMES,
   type UserPlan,
+  type UserTheme,
 } from '../config/plans.js';
 
 // Struktur data User di database.
@@ -16,6 +19,7 @@ export interface UserFields {
   emailVerifiedAt: Date | null;
   plan: UserPlan;
   planExpiresAt: Date | null;
+  theme?: UserTheme;
   planLockVersion?: number;
 }
 
@@ -27,6 +31,7 @@ export interface PublicUser {
   emailVerifiedAt: Date | null;
   plan: UserPlan;
   planExpiresAt: Date | null;
+  theme: UserTheme;
   createdAt: Date;
 }
 
@@ -79,6 +84,12 @@ const userSchema = new mongoose.Schema<UserFields>(
       default: null,
     },
 
+    theme: {
+      type: String,
+      enum: USER_THEMES,
+      default: 'default',
+    },
+
     // Counter lock internal untuk transaksi pembuatan workspace anti race-condition.
     planLockVersion: {
       type: Number,
@@ -103,5 +114,6 @@ export const toPublicUser = (user: UserDocument): PublicUser => ({
   emailVerifiedAt: user.emailVerifiedAt ?? null,
   plan: resolveEffectivePlan(user),
   planExpiresAt: resolveEffectivePlanExpiresAt(user),
+  theme: resolveEffectiveTheme(user),
   createdAt: user.createdAt,
 });

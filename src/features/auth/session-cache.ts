@@ -2,6 +2,7 @@ import type { Query, QueryClient } from '@tanstack/react-query';
 
 import { currentUserQuery } from '@/features/auth/queries';
 import type { User } from '@/features/auth/schemas';
+import { applyDocumentTheme, clearStoredTheme } from '@/lib/theme';
 
 type AuthEvent = 'signed-in' | 'signed-out';
 
@@ -18,18 +19,21 @@ export async function applySignedIn(client: QueryClient, user: User) {
   await client.cancelQueries();
   client.removeQueries({ predicate: isPrivate });
   client.setQueryData(currentUserQuery.queryKey, user);
+  applyDocumentTheme(user.theme);
 }
 
 export async function applySignedOut(client: QueryClient) {
   await client.cancelQueries();
   client.setQueryData(currentUserQuery.queryKey, null);
   client.removeQueries({ predicate: isPrivate });
+  clearStoredTheme();
 }
 
 export function applyExpired(client: QueryClient) {
   if (!client.getQueryData(currentUserQuery.queryKey)) return;
   client.setQueryData(currentUserQuery.queryKey, null);
   client.removeQueries({ predicate: isPrivate });
+  clearStoredTheme();
 }
 
 export function listenToOtherTabs(client: QueryClient) {

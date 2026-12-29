@@ -35,27 +35,27 @@ const ACTION_LABEL: Record<string, string> = {
 function EntityBadge({ entityType }: { entityType: string }) {
   if (entityType === 'prospect') {
     return (
-      <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
+      <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-info-soft text-info">
         <Users size={14} aria-hidden />
       </span>
     );
   }
   if (entityType === 'project') {
     return (
-      <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
+      <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
         <FolderKanban size={14} aria-hidden />
       </span>
     );
   }
   if (entityType === 'payment') {
     return (
-      <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+      <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-success-soft text-success">
         <Wallet size={14} aria-hidden />
       </span>
     );
   }
   return (
-    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-canvas text-muted">
+    <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface-alt text-muted">
       <SlidersHorizontal size={14} aria-hidden />
     </span>
   );
@@ -72,22 +72,22 @@ export function RecentActivityCard({
     {
       label: 'Prospek baru',
       count: activity.summary.prospectsCreated,
-      tone: 'border-sky-200/70 bg-sky-50/50',
+      tone: 'border-info-border bg-info-soft/75',
     },
     {
       label: 'Proyek baru',
       count: activity.summary.projectsCreated,
-      tone: 'border-indigo-200/70 bg-indigo-50/50',
+      tone: 'border-primary/20 bg-primary-soft/75',
     },
     {
       label: 'Konversi',
       count: activity.summary.prospectsConverted,
-      tone: 'border-emerald-200/70 bg-emerald-50/50',
+      tone: 'border-success-border bg-success-soft/75',
     },
     {
       label: 'Pembayaran',
       count: activity.summary.paymentsRecorded,
-      tone: 'border-amber-200/70 bg-amber-50/50',
+      tone: 'border-warning-border bg-warning-soft/75',
     },
   ] as const;
 
@@ -106,7 +106,9 @@ export function RecentActivityCard({
             key={label}
             className={`rounded-lg border px-3 py-2 text-center ${tone}`}
           >
-            <span className="block text-lg font-semibold tabular-nums">{count}</span>
+            <span className="bizzlab-kpi-value block text-lg font-semibold tabular-nums">
+              {count}
+            </span>
             <span className="block text-xs text-muted">{label}</span>
           </div>
         ))}
@@ -141,7 +143,7 @@ export function RecentActivityCard({
                       </>
                     )}
                     {item.amount !== null && (
-                      <span className="font-medium text-emerald-700 tabular-nums">
+                      <span className="font-medium text-success tabular-nums">
                         {' '}
                         — {formatRupiah(item.amount)}
                       </span>

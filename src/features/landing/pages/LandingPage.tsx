@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { IntroOverlay } from '@/features/landing/components/IntroOverlay';
 import { LandingNavbar } from '@/features/landing/components/LandingNavbar';
@@ -14,6 +14,7 @@ import { PricingSection } from '@/features/landing/sections/PricingSection';
 import { ProblemSection } from '@/features/landing/sections/ProblemSection';
 import { SecurityWorkspaceSection } from '@/features/landing/sections/SecurityWorkspaceSection';
 import { SolutionSection } from '@/features/landing/sections/SolutionSection';
+import { applyDocumentTheme } from '@/lib/theme';
 import '@/features/landing/styles/landing.css';
 
 export function LandingPage() {
@@ -22,6 +23,11 @@ export function LandingPage() {
   const navbarLogoRef = useRef<HTMLDivElement>(null);
 
   const { scrollToSection } = useSmoothScroll(reducedMotion || showIntro);
+
+  // Jaga agar halaman publik landing page selalu tampil dalam palet editorial resminya.
+  useEffect(() => {
+    applyDocumentTheme('default', false);
+  }, []);
 
   const handleIntroComplete = useCallback(() => {
     setShowIntro(false);

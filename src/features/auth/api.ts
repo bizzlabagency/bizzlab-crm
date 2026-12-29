@@ -5,6 +5,7 @@ import {
   userSchema,
   type LoginValues,
   type RegisterValues,
+  type UserTheme,
 } from '@/features/auth/schemas';
 import { api, ApiError } from '@/lib/api';
 
@@ -86,6 +87,15 @@ export const authApi = {
     const { user } = await api.request('/auth/me', {
       method: 'PATCH',
       body: { name },
+      schema: userResponse,
+    });
+    return user;
+  },
+
+  async updateTheme(theme: UserTheme) {
+    const { user } = await api.request('/auth/theme', {
+      method: 'PATCH',
+      body: { theme },
       schema: userResponse,
     });
     return user;

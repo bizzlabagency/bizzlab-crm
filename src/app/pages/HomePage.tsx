@@ -29,6 +29,12 @@ import { RevenueReportCard } from '@/features/reports/components/RevenueReportCa
 import { useWorkspace } from '@/features/workspace/context';
 
 const VALID_RANGES = new Set<ReportRange>(['30d', '90d', '12m', 'all']);
+const RANGE_TABS: ReadonlyArray<{ value: ReportRange; shortLabel: string }> = [
+  { value: '30d', shortLabel: '30 Hari' },
+  { value: '90d', shortLabel: '90 Hari' },
+  { value: '12m', shortLabel: '12 Bulan' },
+  { value: 'all', shortLabel: 'Semua' },
+];
 
 export function HomePage() {
   const { active } = useWorkspace();
@@ -42,6 +48,7 @@ function Dashboard() {
   const [params, setParams] = useSearchParams();
   const rawRange = params.get('range') as ReportRange | null;
   const range: ReportRange = rawRange && VALID_RANGES.has(rawRange) ? rawRange : '12m';
+  const isProStudio = user?.theme === 'pro';
 
   const reportQuery = useQuery(dashboardReportQuery(active.id, range));
   const followUpQuery = useQuery(followUpsQuery(active.id, 'mine'));
@@ -70,7 +77,7 @@ function Dashboard() {
     <>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h1 className="font-display text-2xl font-semibold tracking-tight">
             Halo, {user?.name}
           </h1>
           <p className="mt-1 text-sm text-muted">
@@ -79,25 +86,56 @@ function Dashboard() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="sr-only" htmlFor="dashboard-range">
-            Periode laporan
-          </label>
-          <select
-            id="dashboard-range"
-            value={range}
-            onChange={(e) => setRange(e.target.value as ReportRange)}
-            className="h-11 rounded-lg border border-border bg-surface px-3 text-sm"
-          >
-            {Object.entries(REPORT_RANGE_LABEL).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
+          {isProStudio ? (
+            <div
+              role="group"
+              aria-label="Periode laporan"
+              className="inline-flex rounded-xl border border-border bg-surface p-1 shadow-xs"
+            >
+              {RANGE_TABS.map((tab) => {
+                const activeTab = range === tab.value;
+                return (
+                  <button
+                    key={tab.value}
+                    type="button"
+                    aria-pressed={activeTab}
+                    onClick={() => setRange(tab.value)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                      activeTab
+                        ? 'bg-primary text-on-primary shadow-xs'
+                        : 'text-muted hover:bg-surface-alt hover:text-text'
+                    }`}
+                  >
+                    {tab.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <>
+              <label className="sr-only" htmlFor="dashboard-range">
+                Periode laporan
+              </label>
+              <select
+                id="dashboard-range"
+                value={range}
+                onChange={(e) => setRange(e.target.value as ReportRange)}
+                className="h-11 rounded-lg border border-border bg-surface px-3 text-sm"
+              >
+                {Object.entries(REPORT_RANGE_LABEL).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
           <Button
             variant="secondary"
             isLoading={reportQuery.isFetching && !reportQuery.isPending}
-            onClick={() => void Promise.all([reportQuery.refetch(), followUpQuery.refetch()])}
+            onClick={() =>
+              void Promise.all([reportQuery.refetch(), followUpQuery.refetch()])
+            }
           >
             Muat ulang
           </Button>
@@ -116,14 +154,14 @@ function Dashboard() {
       {report && (
         <section
           aria-label="Perlu perhatian"
-          className="mt-5 rounded-xl border border-border bg-surface p-4 shadow-sm"
+          className="bizzlab-card mt-5 rounded-xl border border-border bg-surface p-4 shadow-sm"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">
               Perlu Perhatian Hari Ini
             </p>
             {!hasAlerts && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success">
                 <CheckCircle2 size={14} aria-hidden />
                 Semua aman — tidak ada tindak lanjut mendesak
               </span>
@@ -135,7 +173,7 @@ function Dashboard() {
               {overdueFollowUps > 0 && (
                 <Link
                   to="/notifications?tab=followups"
-                  className="inline-flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800 transition-colors hover:bg-rose-100"
+                  className="inline-flex items-center gap-2 rounded-lg border border-danger-border bg-danger-soft px-3 py-2 text-xs font-medium text-danger transition-opacity hover:opacity-90"
                 >
                   <AlertTriangle size={14} aria-hidden />
                   <span>{overdueFollowUps} follow-up terlambat</span>
@@ -146,7 +184,7 @@ function Dashboard() {
               {todayFollowUps > 0 && (
                 <Link
                   to="/notifications?tab=followups"
-                  className="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-100"
+                  className="inline-flex items-center gap-2 rounded-lg border border-warning-border bg-warning-soft px-3 py-2 text-xs font-medium text-warning transition-opacity hover:opacity-90"
                 >
                   <Clock size={14} aria-hidden />
                   <span>{todayFollowUps} follow-up hari ini</span>
@@ -156,8 +194,12 @@ function Dashboard() {
 
               {unconvertedWon > 0 && (
                 <Link
-                  to={wonStageId ? `/prospects?stageId=${encodeURIComponent(wonStageId)}` : '/prospects'}
-                  className="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-100"
+                  to={
+                    wonStageId
+                      ? `/prospects?stageId=${encodeURIComponent(wonStageId)}`
+                      : '/prospects'
+                  }
+                  className="inline-flex items-center gap-2 rounded-lg border border-success-border bg-success-soft px-3 py-2 text-xs font-medium text-success transition-opacity hover:opacity-90"
                 >
                   <Sparkles size={14} aria-hidden />
                   <span>{unconvertedWon} prospek Won siap dikonversi ke proyek</span>
@@ -168,7 +210,7 @@ function Dashboard() {
               {unpaidProjects > 0 && totalOutstanding > 0 && (
                 <Link
                   to="/payments?sort=outstanding"
-                  className="inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-medium text-sky-900 transition-colors hover:bg-sky-100"
+                  className="inline-flex items-center gap-2 rounded-lg border border-info-border bg-info-soft px-3 py-2 text-xs font-medium text-info transition-opacity hover:opacity-90"
                 >
                   <Wallet size={14} aria-hidden />
                   <span className="tabular-nums">
@@ -184,19 +226,19 @@ function Dashboard() {
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Link to="/prospects" className="group block">
-          <Card className="h-full p-5 transition-colors group-hover:border-primary/40 sm:p-5">
+          <Card className="bizzlab-card-interactive h-full p-5 group-hover:border-primary/40 sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-medium text-muted">Prospek aktif</p>
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-info-soft text-info">
                 <Users size={16} aria-hidden />
               </span>
             </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <p className="text-2xl font-semibold tabular-nums">
+            <div className="mt-2.5 flex items-baseline gap-2">
+              <p className="bizzlab-kpi-value text-2xl font-bold tabular-nums">
                 {report ? report.overview.activeProspectsCount : '—'}
               </p>
               {report && report.overview.winRate !== null && (
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 tabular-nums">
+                <span className="rounded-full border border-success-border bg-success-soft px-2 py-0.5 text-xs font-semibold text-success tabular-nums">
                   Win {report.overview.winRate}%
                 </span>
               )}
@@ -210,15 +252,15 @@ function Dashboard() {
         </Link>
 
         <Link to="/projects" className="group block">
-          <Card className="h-full p-5 transition-colors group-hover:border-primary/40 sm:p-5">
+          <Card className="bizzlab-card-interactive h-full p-5 group-hover:border-primary/40 sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-medium text-muted">Proyek berjalan</p>
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-primary-soft text-primary">
                 <FolderKanban size={16} aria-hidden />
               </span>
             </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <p className="text-2xl font-semibold tabular-nums">
+            <div className="mt-2.5 flex items-baseline gap-2">
+              <p className="bizzlab-kpi-value text-2xl font-bold tabular-nums">
                 {report ? report.overview.activeProjectsCount : '—'}
               </p>
               {report && (
@@ -236,28 +278,28 @@ function Dashboard() {
         </Link>
 
         <Link to="/payments" className="group block">
-          <Card className="h-full p-5 transition-colors group-hover:border-primary/40 sm:p-5">
+          <Card className="bizzlab-card-interactive h-full p-5 group-hover:border-primary/40 sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-medium text-muted">Total dibayar</p>
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-success-soft text-success">
                 <CheckCircle2 size={16} aria-hidden />
               </span>
             </div>
-            <div className="mt-2 flex flex-wrap items-baseline gap-2">
-              <p className="text-2xl font-semibold tabular-nums">
+            <div className="mt-2.5 flex flex-wrap items-baseline gap-2">
+              <p className="bizzlab-kpi-value text-2xl font-bold tabular-nums">
                 {report ? formatRupiah(report.overview.totalPaid) : '—'}
               </p>
               {report && report.overview.collectionRate !== null && (
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 tabular-nums">
+                <span className="rounded-full border border-success-border bg-success-soft px-2 py-0.5 text-xs font-semibold text-success tabular-nums">
                   {report.overview.collectionRate}%
                 </span>
               )}
             </div>
             {report && report.overview.collectionRate !== null ? (
               <div className="mt-2">
-                <div className="h-1.5 overflow-hidden rounded-full bg-canvas">
+                <div className="h-1.5 overflow-hidden rounded-full bg-surface-alt">
                   <div
-                    className="h-full rounded-full bg-emerald-500 transition-all"
+                    className="h-full rounded-full bg-success transition-all duration-300"
                     style={{ width: `${Math.min(100, report.overview.collectionRate)}%` }}
                   />
                 </div>
@@ -274,20 +316,20 @@ function Dashboard() {
         </Link>
 
         <Link to="/payments?sort=outstanding" className="group block">
-          <Card className="h-full p-5 transition-colors group-hover:border-primary/40 sm:p-5">
+          <Card className="bizzlab-card-interactive h-full p-5 group-hover:border-primary/40 sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-medium text-muted">Sisa tagihan</p>
               <span
                 className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${
                   totalOutstanding > 0
-                    ? 'bg-amber-50 text-amber-700'
-                    : 'bg-emerald-50 text-emerald-700'
+                    ? 'bg-warning-soft text-warning'
+                    : 'bg-success-soft text-success'
                 }`}
               >
                 <Wallet size={16} aria-hidden />
               </span>
             </div>
-            <p className="mt-2 text-2xl font-semibold tabular-nums">
+            <p className="bizzlab-kpi-value mt-2.5 text-2xl font-bold tabular-nums">
               {report ? formatRupiah(report.overview.totalOutstanding) : '—'}
             </p>
             <p className="mt-1.5 text-xs text-muted">
@@ -306,9 +348,17 @@ function Dashboard() {
           <PipelineReportCard
             pipeline={report.pipeline}
             winRate={report.overview.winRate}
+            proStudio={isProStudio}
           />
-          <ProjectPerformanceCard projects={report.projects} />
-          <RevenueReportCard revenue={report.revenue} range={range} />
+          <ProjectPerformanceCard
+            projects={report.projects}
+            proStudio={isProStudio}
+          />
+          <RevenueReportCard
+            revenue={report.revenue}
+            range={range}
+            proStudio={isProStudio}
+          />
           <RecentActivityCard activity={report.activity} range={range} />
         </div>
       ) : (

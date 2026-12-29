@@ -5,21 +5,105 @@ import { formatRupiah } from '@/features/prospects/format';
 import type { DashboardReport } from '@/features/reports/api';
 
 const STAGE_META = {
-  open: { label: 'Berjalan', bar: 'bg-primary', dot: 'bg-primary' },
-  won: { label: 'Menang', bar: 'bg-emerald-500', dot: 'bg-emerald-500' },
-  lost: { label: 'Kalah', bar: 'bg-slate-400', dot: 'bg-slate-400' },
+  open: {
+    label: 'Berjalan',
+    bar: 'bg-primary',
+    dot: 'bg-primary',
+    pill: 'border-primary/20 bg-primary-soft text-primary',
+  },
+  won: {
+    label: 'Menang',
+    bar: 'bg-success',
+    dot: 'bg-success',
+    pill: 'border-success-border bg-success-soft text-success',
+  },
+  lost: {
+    label: 'Kalah',
+    bar: 'bg-muted/60',
+    dot: 'bg-muted/60',
+    pill: 'border-border bg-surface-alt text-muted',
+  },
 } as const;
+
+// Palet progresif tiap tahap open pada Tema Pro Studio (acuan visual Landing Page).
+const PRO_OPEN_PALETTE = [
+  {
+    bar: 'bg-info',
+    dot: 'bg-info',
+    pill: 'border-info-border bg-info-soft text-info',
+  },
+  {
+    bar: 'bg-primary',
+    dot: 'bg-primary',
+    pill: 'border-primary/20 bg-primary-soft text-primary',
+  },
+  {
+    bar: 'bg-violet',
+    dot: 'bg-violet',
+    pill: 'border-violet-border bg-violet-soft text-violet',
+  },
+  {
+    bar: 'bg-warning',
+    dot: 'bg-warning',
+    pill: 'border-warning-border bg-warning-soft text-warning',
+  },
+  {
+    bar: 'bg-teal',
+    dot: 'bg-teal',
+    pill: 'border-teal-border bg-teal-soft text-teal',
+  },
+] as const;
+
+const PRO_CATEGORY_BARS = [
+  'bg-info',
+  'bg-primary',
+  'bg-violet',
+  'bg-teal',
+  'bg-warning',
+] as const;
+
+function buildStyledStages(
+  stages: DashboardReport['pipeline']['stages'],
+  proStudio: boolean,
+) {
+  let openIndex = 0;
+  return stages.map((stage) => {
+    const base = STAGE_META[stage.type];
+    if (proStudio && stage.type === 'open') {
+      const palette =
+        PRO_OPEN_PALETTE[openIndex % PRO_OPEN_PALETTE.length] ?? base;
+      openIndex += 1;
+      return {
+        ...stage,
+        label: base.label,
+        bar: palette.bar,
+        dot: palette.dot,
+        pill: palette.pill,
+      };
+    }
+    return {
+      ...stage,
+      label: base.label,
+      bar: base.bar,
+      dot: base.dot,
+      pill: base.pill,
+    };
+  });
+}
 
 export function PipelineReportCard({
   pipeline,
   winRate,
+  proStudio = false,
 }: {
   pipeline: DashboardReport['pipeline'];
   winRate: number | null;
+  proStudio?: boolean;
 }) {
   const maxCount = Math.max(1, ...pipeline.stages.map((s) => s.count));
   const maxCategoryCount = Math.max(1, ...pipeline.byCategory.map((c) => c.count));
   const totalProspects = pipeline.stages.reduce((sum, s) => sum + s.count, 0);
+  const styledStages = buildStyledStages(pipeline.stages, proStudio);
 
   const openTotal = pipeline.stages
     .filter((s) => s.type === 'open')
@@ -48,27 +132,42 @@ export function PipelineReportCard({
 
       {totalProspects > 0 && (
         <div className="mt-4">
-          <div className="flex h-2 overflow-hidden rounded-full bg-canvas">
-            {openTotal > 0 && (
-              <div
-                className="bg-primary"
-                style={{ width: `${(openTotal / totalProspects) * 100}%` }}
-                title={`Berjalan: ${openTotal}`}
-              />
-            )}
-            {wonTotal > 0 && (
-              <div
-                className="bg-emerald-500"
-                style={{ width: `${(wonTotal / totalProspects) * 100}%` }}
-                title={`Menang: ${wonTotal}`}
-              />
-            )}
-            {lostTotal > 0 && (
-              <div
-                className="bg-slate-400"
-                style={{ width: `${(lostTotal / totalProspects) * 100}%` }}
-                title={`Kalah: ${lostTotal}`}
-              />
+          <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-surface-alt">
+            {proStudio ? (
+              styledStages.map((stage) =>
+                stage.count > 0 ? (
+                  <div
+                    key={stage.stageId}
+                    className={`${stage.bar} transition-all duration-300`}
+                    style={{ width: `${(stage.count / totalProspects) * 100}%` }}
+                    title={`${stage.name}: ${stage.count}`}
+                  />
+                ) : null,
+              )
+            ) : (
+              <>
+                {openTotal > 0 && (
+                  <div
+                    className="bg-primary transition-all duration-300"
+                    style={{ width: `${(openTotal / totalProspects) * 100}%` }}
+                    title={`Berjalan: ${openTotal}`}
+                  />
+                )}
+                {wonTotal > 0 && (
+                  <div
+                    className="bg-success transition-all duration-300"
+                    style={{ width: `${(wonTotal / totalProspects) * 100}%` }}
+                    title={`Menang: ${wonTotal}`}
+                  />
+                )}
+                {lostTotal > 0 && (
+                  <div
+                    className="bg-muted/60 transition-all duration-300"
+                    style={{ width: `${(lostTotal / totalProspects) * 100}%` }}
+                    title={`Kalah: ${lostTotal}`}
+                  />
+                )}
+              </>
             )}
           </div>
           <div className="mt-2 flex flex-wrap gap-3 text-xs text-muted">
@@ -77,23 +176,22 @@ export function PipelineReportCard({
               Berjalan ({openTotal})
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <span className="h-2 w-2 rounded-full bg-success" />
               Menang ({wonTotal})
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-slate-400" />
+              <span className="h-2 w-2 rounded-full bg-muted/60" />
               Kalah ({lostTotal})
             </span>
           </div>
         </div>
       )}
 
-      {pipeline.stages.length === 0 ? (
+      {styledStages.length === 0 ? (
         <p className="mt-4 text-sm text-muted">Pipeline belum memiliki tahap.</p>
       ) : (
         <ul className="mt-4 grid gap-3">
-          {pipeline.stages.map((stage) => {
-            const meta = STAGE_META[stage.type];
+          {styledStages.map((stage) => {
             const widthPct =
               stage.count > 0 ? Math.max(4, Math.round((stage.count / maxCount) * 100)) : 0;
             return (
@@ -104,17 +202,28 @@ export function PipelineReportCard({
                 >
                   <div className="flex items-baseline justify-between gap-2 text-sm">
                     <span className="inline-flex min-w-0 items-center gap-2 font-medium group-hover:text-primary">
-                      <span className={`h-2 w-2 shrink-0 rounded-full ${meta.dot}`} />
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${stage.dot}`} />
                       <span className="truncate">{stage.name}</span>
-                      <span className="text-xs font-normal text-muted">({meta.label})</span>
+                      {proStudio ? (
+                        <span
+                          className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${stage.pill}`}
+                        >
+                          {stage.label}
+                        </span>
+                      ) : (
+                        <span className="text-xs font-normal text-muted">
+                          ({stage.label})
+                        </span>
+                      )}
                     </span>
                     <span className="shrink-0 text-xs text-muted tabular-nums">
-                      {stage.count} · {formatRupiah(stage.totalValue)}
+                      <strong className="font-semibold text-text">{stage.count}</strong> ·{' '}
+                      {formatRupiah(stage.totalValue)}
                     </span>
                   </div>
-                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-canvas">
+                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-alt">
                     <div
-                      className={`h-full rounded-full transition-all ${meta.bar}`}
+                      className={`h-full rounded-full transition-all duration-300 ${stage.bar}`}
                       style={{ width: `${widthPct}%` }}
                     />
                   </div>
@@ -128,7 +237,10 @@ export function PipelineReportCard({
       <div className="mt-5 border-t border-border pt-4">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-medium text-muted">Berdasarkan kategori prospek</p>
-          <Link to="/categories?scope=prospect" className="text-xs font-medium text-primary underline">
+          <Link
+            to="/categories?scope=prospect"
+            className="text-xs font-medium text-primary underline"
+          >
             Kelola
           </Link>
         </div>
@@ -136,13 +248,16 @@ export function PipelineReportCard({
           <p className="mt-2 text-sm text-muted">Belum ada prospek berkategori.</p>
         ) : (
           <ul className="mt-2.5 grid gap-2.5">
-            {pipeline.byCategory.map((cat) => {
+            {pipeline.byCategory.map((cat, idx) => {
               const widthPct = Math.max(
                 6,
                 Math.round((cat.count / maxCategoryCount) * 100),
               );
               const sharePct =
                 totalProspects > 0 ? Math.round((cat.count / totalProspects) * 100) : 0;
+              const barColor = proStudio
+                ? PRO_CATEGORY_BARS[idx % PRO_CATEGORY_BARS.length]
+                : 'bg-info';
               return (
                 <li key={cat.categoryId}>
                   <Link
@@ -157,9 +272,9 @@ export function PipelineReportCard({
                         {cat.count} ({sharePct}%) · {formatRupiah(cat.totalValue)}
                       </span>
                     </div>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-canvas">
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-alt">
                       <div
-                        className="h-full rounded-full bg-sky-500 transition-all"
+                        className={`h-full rounded-full transition-all duration-300 ${barColor}`}
                         style={{ width: `${widthPct}%` }}
                       />
                     </div>

@@ -1,6 +1,8 @@
 
 import { z } from 'zod';
 
+import { USER_THEMES } from '../config/plans.js';
+
 // Validasi email.
 const email = z
   .string()
@@ -61,6 +63,10 @@ export const changePasswordBody = z.strictObject({
   newPassword,
 });
 
+export const updateThemeBody = z.strictObject({
+  theme: z.enum(USER_THEMES),
+});
+
 // Type hasil validasi.
 export type RegisterBody = z.infer<typeof registerBody>;
 export type LoginBody = z.infer<typeof loginBody>;
@@ -70,3 +76,4 @@ export type ForgotPasswordBody = z.infer<typeof forgotPasswordBody>;
 export type ResetPasswordBody = z.infer<typeof resetPasswordBody>;
 export type UpdateProfileBody = z.infer<typeof updateProfileBody>;
 export type ChangePasswordBody = z.infer<typeof changePasswordBody>;
+export type UpdateThemeBody = z.infer<typeof updateThemeBody>;

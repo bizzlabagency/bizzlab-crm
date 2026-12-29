@@ -9,6 +9,7 @@ import { notificationBadgeQuery } from '@/features/notifications/api';
 import { useWorkspace } from '@/features/workspace/context';
 import { WorkspaceSwitcher } from '@/features/workspace/WorkspaceSwitcher';
 import { navigation } from '@/layouts/navigation';
+import { applyDocumentTheme } from '@/lib/theme';
 
 function NavList({
   notifBadge,
@@ -49,20 +50,20 @@ function NavList({
   );
 }
 
-function Brand() {
+function Brand({ isDark }: { isDark: boolean }) {
   return (
     <Link
       to="/"
       className="inline-flex items-center gap-2.5 px-3 text-lg font-semibold text-text transition-opacity hover:opacity-85"
     >
       <img
-        src="/brand/bizzlab-logo.png"
+        src={isDark ? '/brand/bizzlab-logo-white.png' : '/brand/bizzlab-logo.png'}
         alt="BizzLab CRM"
         width={26}
         height={26}
         className="h-6.5 w-6.5 shrink-0 object-contain"
       />
-      <span className="tracking-tight text-primary">BizzLab CRM</span>
+      <span className="font-display tracking-tight text-primary">BizzLab CRM</span>
     </Link>
   );
 }
@@ -72,6 +73,12 @@ export function AppLayout() {
   const { data: user } = useQuery(currentUserQuery);
   const badge = useQuery(notificationBadgeQuery(active.id));
   const notifBadge = badge.data?.totalBadge ?? 0;
+  const activeTheme = user?.theme ?? 'default';
+  const isDark = activeTheme === 'dark';
+
+  useEffect(() => {
+    applyDocumentTheme(activeTheme);
+  }, [activeTheme]);
 
   const drawer = useRef<HTMLDialogElement>(null);
   const closeDrawer = () => drawer.current?.close();
@@ -88,26 +95,36 @@ export function AppLayout() {
 
   return (
     <div className="min-h-dvh lg:pl-64 print:pl-0">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 space-y-6 border-r border-border bg-surface p-4 lg:block print:hidden">
-        <Brand />
-        <NavList notifBadge={notifBadge} />
+      <aside className="bizzlab-sidebar fixed inset-y-0 left-0 hidden w-64 space-y-5 border-r border-border bg-surface p-4 lg:block print:hidden">
+        <Brand isDark={isDark} />
+        <div className="space-y-1.5">
+          <p className="px-3 text-[11px] font-semibold tracking-wider text-muted uppercase">
+            Menu Utama
+          </p>
+          <NavList notifBadge={notifBadge} />
+        </div>
       </aside>
 
       <dialog
         ref={drawer}
         aria-label="Menu"
-        className="m-0 h-dvh max-h-none w-64 space-y-6 border-r border-border bg-surface p-4 text-text backdrop:bg-text/40"
+        className="m-0 h-dvh max-h-none w-64 space-y-5 border-r border-border bg-surface p-4 text-text backdrop:bg-text/40"
       >
         <div className="flex items-center justify-between">
-          <Brand />
+          <Brand isDark={isDark} />
           <button type="button" aria-label="Tutup menu" onClick={closeDrawer}>
             <X size={20} aria-hidden />
           </button>
         </div>
-        <NavList notifBadge={notifBadge} onNavigate={closeDrawer} />
+        <div className="space-y-1.5">
+          <p className="px-3 text-[11px] font-semibold tracking-wider text-muted uppercase">
+            Menu Utama
+          </p>
+          <NavList notifBadge={notifBadge} onNavigate={closeDrawer} />
+        </div>
       </dialog>
 
-      <header className="sticky top-0 flex h-16 items-center gap-3 border-b border-border bg-surface px-4 sm:px-6 print:hidden">
+      <header className="bizzlab-topbar sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-border bg-surface px-4 sm:px-6 print:hidden">
         <button
           type="button"
           aria-label="Buka menu"

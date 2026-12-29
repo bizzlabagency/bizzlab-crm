@@ -1,6 +1,9 @@
 export const USER_PLANS = ['free', 'pro'] as const;
 export type UserPlan = (typeof USER_PLANS)[number];
 
+export const USER_THEMES = ['default', 'dark', 'pro'] as const;
+export type UserTheme = (typeof USER_THEMES)[number];
+
 export interface PlanLimits {
   label: string;
   monthlyPriceIdr: number;
@@ -12,7 +15,7 @@ export interface PlanLimits {
   maxCustomProspectCategories: number;
   maxCustomProjectCategories: number;
   canCustomizeTheme: boolean;
-  allowedThemes: readonly string[];
+  allowedThemes: readonly UserTheme[];
 }
 
 export const PLAN_LIMITS: Record<UserPlan, PlanLimits> = {
@@ -62,4 +65,21 @@ export function resolveEffectivePlanExpiresAt(
 ): Date | null {
   if (resolveEffectivePlan(user, now) !== 'pro') return null;
   return user?.planExpiresAt ?? null;
+}
+
+export function resolveEffectiveTheme(
+  user:
+    | {
+        plan?: UserPlan | null;
+        planExpiresAt?: Date | null;
+        theme?: UserTheme | null;
+      }
+    | null
+    | undefined,
+  now: Date = new Date(),
+): UserTheme {
+  const effectivePlan = resolveEffectivePlan(user, now);
+  const allowed = PLAN_LIMITS[effectivePlan].allowedThemes;
+  const requested = user?.theme ?? 'default';
+  return allowed.includes(requested) ? requested : 'default';
 }
