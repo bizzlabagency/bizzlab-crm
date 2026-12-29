@@ -19,6 +19,7 @@ import { authRouter } from './routes/auth.js';
 import { healthRouter } from './routes/health.js';
 import { invitationRouter } from './routes/invitations.js';
 import { workspaceRouter } from './routes/workspaces.js';
+import { createMailer, type Mailer } from './services/mailer.js';
 
 import { AppError } from './utils/app-error.js';
 
@@ -28,12 +29,14 @@ interface CreateAppOptions {
   env: AppEnv;
   logger: Logger;
   isReady: () => Promise<boolean>;
+  mailer?: Mailer;
 }
 
 export function createApp({
   env,
   logger,
   isReady,
+  mailer = createMailer(env, logger),
 }: CreateAppOptions): Express {
   const app = express();
 
@@ -120,13 +123,13 @@ export function createApp({
   // Authentication routes.
   app.use(
     '/api/v1/auth',
-    authRouter({ env }),
+    authRouter({ env, mailer }),
   );
 
   // Workspace routes.
   app.use(
     '/api/v1/workspaces',
-    workspaceRouter({ env }),
+    workspaceRouter({ env, mailer }),
   );
 
   // Invitation routes.

@@ -30,6 +30,8 @@ import { initializeDefaultCategories } from '../services/categories.js';
 import { initializeDefaultProjectStatuses } from '../services/project-statuses.js';
 import { createSessionService } from '../services/session.js';
 import { initializeDefaultStages } from '../services/stages.js';
+import { buildWorkspaceInviteMessage } from '../services/email-templates.js';
+import type { Mailer } from '../services/mailer.js';
 import { AppError } from '../utils/app-error.js';
 import { categoryRouter } from './categories.js';
 import { exportRouter } from './exports.js';
@@ -61,7 +63,7 @@ const toSlug = (name: string): string => {
   return `${base || 'workspace'}-${randomBytes(4).toString('hex')}`;
 };
 
-export function workspaceRouter({ env }: { env: AppEnv }) {
+export function workspaceRouter({ env, mailer }: { env: AppEnv; mailer: Mailer }) {
   const router = Router();
 
   router.use((_req, res, next) => {
@@ -220,11 +222,38 @@ export function workspaceRouter({ env }: { env: AppEnv }) {
         role,
       });
 
+      const link = `${env.APP_PUBLIC_URL}/invite#token=${token}`;
+      const workspace = await Workspace.findById(req.workspace!.id)
+        .select('name')
+        .lean();
+
+      let emailSent = false;
+      try {
+        await mailer.send(
+          buildWorkspaceInviteMessage({
+            to: email,
+            workspaceName: workspace?.name ?? 'BizzLab CRM',
+            inviterName: req.user!.name,
+            role,
+            inviteUrl: link,
+            expiresDays: 7,
+            appPublicUrl: env.APP_PUBLIC_URL,
+          }),
+        );
+        emailSent = true;
+      } catch (error: unknown) {
+        req.log.error(
+          { err: error, workspaceId: req.workspace!.id, invitationId: invitation.id },
+          'Gagal mengirim email undangan workspace',
+        );
+      }
+
       // Token hanya ditampilkan sekali. Ditaruh setelah # agar
       // tidak terkirim ke server saat link dibuka.
       res.status(201).json({
         invitation,
-        link: `${env.CORS_ORIGINS[0] ?? ''}/invite#token=${token}`,
+        link,
+        emailSent,
       });
     },
   );

@@ -28,4 +28,13 @@ describe('pesan error', () => {
     expect(getErrorMessage(new ApiError({ kind: 'http', status: 409, code: 'CATEGORY_IN_USE', message: 'x' })))
       .toContain('Kategori masih dipakai');
   });
+
+  it('memetakan error verifikasi email dan reset password (Phase 14)', () => {
+    expect(getErrorMessage(new ApiError({ kind: 'forbidden', status: 403, code: 'EMAIL_NOT_VERIFIED', message: 'x' })))
+      .toContain('Email belum diverifikasi');
+    expect(getErrorMessage(new ApiError({ kind: 'http', status: 400, code: 'VERIFICATION_TOKEN_INVALID', message: 'x' })))
+      .toContain('Link verifikasi tidak valid');
+    expect(getErrorMessage(new ApiError({ kind: 'http', status: 400, code: 'RESET_TOKEN_INVALID', message: 'x' })))
+      .toContain('Link reset password tidak valid');
+  });
 });

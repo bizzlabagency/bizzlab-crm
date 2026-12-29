@@ -1,6 +1,6 @@
 # BizzLab CRM — Permanent Project Context & Roadmap
 
-Last updated: 29 December 2026
+Last updated: 30 December 2026
 
 ## 1. Product Identity
 
@@ -119,22 +119,24 @@ Completed Phases:
 - Phase 10: Custom Business Categories (Prospect & Project) + Dashboard Category Breakdown.
 - Phase 11: Production Hardening, Workspace Settings UI, Route Lazy-Loading/Code-Splitting & Frontend Tests.
 - Phase 12: Data Export (CSV with formula-injection neutralization) & Printable Billing Summary / Payment Receipts.
-- Phase 13 (V2 — Implemented, pending final verification/commit): Brand Assets (`favicon.svg`, `public/brand/*`), Adaptive Root Entry (`RootEntry.tsx`), and Public Landing Page (`src/features/landing/` with GSAP + Lenis).
+- Phase 13 (V2 — Completed, commit `c36f655`): Brand Assets (`favicon.svg`, `public/brand/*`), Adaptive Root Entry (`RootEntry.tsx`), and Public Landing Page (`src/features/landing/` with GSAP + Lenis).
+- Phase 14 (V2 — Completed): Email Infrastructure (`ConsoleMailer` + `ResendMailer`), Mandatory Email Verification on Register (`POST /verify-email`, `#token=...`, resend cooldown, anti-enumeration & anti-squatting), Forgot/Reset Password (with full session revocation), and Workspace Invitation Emails.
 
-## 7. Upcoming Roadmap (V2 — Feature Maturity & Production Deployment)
+## 7. Upcoming Roadmap (V2 — Feature Maturity, Monetization & Production Deployment)
 
 Detailed plan: [ROADMAP_V2.md](./ROADMAP_V2.md).
 
-Active V2 sequence (target: `bizzlabcrm.com`, Railway Singapore, MongoDB Atlas Singapore, Resend):
-- Phase 14: Email Infrastructure (`ConsoleMailer` + `ResendMailer`), Mandatory Email Verification on Register, Forgot/Reset Password, and Workspace Invitation Emails.
-- Phase 15: Account Settings (`/account`: profile, change password, logout all devices), Full Brand Integration (sidebar & print receipts), and Pre-Launch Polish.
-- Phase 16: Production Packaging & Same-Origin Serving (`SERVE_WEB`, Helmet CSP tuned for Google Fonts/GSAP/print, multi-stage `Dockerfile`, `db:indexes` release step, CI Docker build check).
-- Phase 17: Cloud Infrastructure & Deployment (`bizzlabcrm.com` DNS/Cloudflare, MongoDB Atlas, Resend SPF/DKIM/DMARC, Railway Staging → Production).
-- Phase 18: Go-Live Verification & Ops Baseline (uptime monitoring, backup/restore, operations runbook, E2E smoke test).
+Active V2 sequence (target: `bizzlabcrm.com`, Railway Singapore, MongoDB Atlas Singapore, Resend, Account-level Free vs Pro Plan at Rp149.000/mo):
+- Phase 15: Account Settings (`/account`), Brand Completion (sidebar & print receipts), and Account-Level Plan/Entitlements System (Free vs Pro, `Workspace.ownerId`, server-side limits, `/billing` manual upgrade flow, `admin:set-plan` CLI, and Pricing Section on Landing Page).
+- Phase 16: Pro Theme System (Default Light for Free; Default, Dark & Pro themes for Pro Plan — server-side gated) & Pre-Launch Polish.
+- Phase 17: Production Packaging & Same-Origin Serving (`SERVE_WEB`, Helmet CSP tuned for Google Fonts/GSAP/print, multi-stage `Dockerfile`, `db:indexes` release step, CI Docker build check).
+- Phase 18: Cloud Infrastructure & Deployment (`bizzlabcrm.com` DNS/Cloudflare, MongoDB Atlas, Resend SPF/DKIM/DMARC, Railway Staging → Production).
+- Phase 19: Go-Live Verification & Ops Baseline (uptime monitoring, backup/restore, operations runbook, E2E smoke test).
 
-### Deferred / Future Updates (Post-V2)
-- Dark mode and theme switching.
-- Outbound webhook notifications & automated reminder emails.
+### Roadmap V3 / Post-Live
+- Automated Indonesian Payment Gateway integration (Midtrans / Xendit) wired into `billingService.setUserPlan(...)` + automated Resend invoices.
+- Additional exclusive Pro themes & workspace custom branding on printed receipts.
+- Outbound webhook notifications & automated follow-up reminder emails.
 - Advanced forecasting and custom BI reports.
 
 ## 8. Git & Communication Workflow

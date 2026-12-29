@@ -20,10 +20,18 @@ const env = loadEnv({
   SESSION_SECRET: 'test-only-secret-0123456789-abcdefghij',
 });
 const logger = pino({ level: 'silent' });
+const sentEmails = [];
+let shouldFailMail = false;
 const app = createApp({
   env: { ...env, AUTH_RATE_LIMIT_MAX: 100 },
   logger,
   isReady: async () => true,
+  mailer: {
+    async send(message) {
+      if (shouldFailMail) throw new Error('SMTP down');
+      sentEmails.push(message);
+    },
+  },
 });
 const models = [User, Session, Workspace, Membership, Invitation];
 
@@ -38,6 +46,10 @@ async function login(email) {
   const password = 'kata-sandi-panjang-1';
   await send('post', '/api/v1/auth/register', '', { name: 'Uji', email, password })
     .expect(202);
+  await User.updateOne(
+    { email: email.toLowerCase() },
+    { $set: { emailVerifiedAt: new Date() } },
+  );
   const res = await send('post', '/api/v1/auth/login', '', { email, password })
     .expect(200);
   return {
@@ -80,6 +92,8 @@ describe('invitations', () => {
   });
 
   beforeEach(async () => {
+    sentEmails.length = 0;
+    shouldFailMail = false;
     for (const model of models) await model.deleteMany({});
   });
 
@@ -149,5 +163,22 @@ describe('invitations', () => {
     await send('delete', `${base.replace(/invitations$/, 'members')}/${admin.id}`, owner.cookie)
       .expect(204);
     await accept(guest, second).expect(404);
+  });
+
+  test('membuat undangan mengirim email undangan dan tetap mengembalikan link saat pengiriman gagal', async () => {
+    const { users: [owner], base } = await scenario('owner');
+    sentEmails.length = 0;
+
+    const okRes = await invite(base, owner, 'baru@example.com', 'admin').expect(201);
+    assert.equal(okRes.body.emailSent, true);
+    assert.equal(sentEmails.length, 1);
+    assert.equal(sentEmails[0].to, 'baru@example.com');
+    assert.ok(sentEmails[0].text.includes(okRes.body.link));
+    assert.match(sentEmails[0].subject, /Toko/);
+
+    shouldFailMail = true;
+    const fallbackRes = await invite(base, owner, 'cadangan@example.com').expect(201);
+    assert.equal(fallbackRes.body.emailSent, false);
+    assert.match(fallbackRes.body.link, /\/invite#token=/);
   });
 });

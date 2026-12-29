@@ -6,6 +6,7 @@ export interface UserFields {
   name: string;
   email: string;
   passwordHash: string;
+  emailVerifiedAt: Date | null;
 }
 
 // Struktur data User yang boleh dikirim ke client.
@@ -13,6 +14,7 @@ export interface PublicUser {
   id: string;
   name: string;
   email: string;
+  emailVerifiedAt: Date | null;
   createdAt: Date;
 }
 
@@ -48,6 +50,11 @@ const userSchema = new mongoose.Schema<UserFields>(
       required: true,
       select: false,
     },
+
+    emailVerifiedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
@@ -63,5 +70,6 @@ export const toPublicUser = (user: UserDocument): PublicUser => ({
   id: user._id.toString(),
   name: user.name,
   email: user.email,
+  emailVerifiedAt: user.emailVerifiedAt ?? null,
   createdAt: user.createdAt,
 });

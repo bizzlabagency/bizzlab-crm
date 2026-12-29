@@ -1,4 +1,3 @@
-
 import assert from 'node:assert/strict';
 import {
   after,
@@ -18,8 +17,10 @@ import {
   connectDatabase,
   disconnectDatabase,
 } from '../dist/db/mongoose.js';
+import { AuthToken } from '../dist/models/auth-token.js';
 import { Session } from '../dist/models/session.js';
 import { User } from '../dist/models/user.js';
+import { createResendMailer } from '../dist/services/mailer.js';
 
 const uri =
   process.env.MONGODB_TEST_URI ??
@@ -33,16 +34,28 @@ const env = loadEnv({
 
 const logger = pino({ level: 'silent' });
 
-const build = (overrides = {}) =>
-  createApp({
+const buildWithMailer = (overrides = {}) => {
+  const sent = [];
+  const mailer = {
+    async send(message) {
+      sent.push(message);
+    },
+  };
+  const app = createApp({
     env: {
       ...env,
       AUTH_RATE_LIMIT_MAX: 100,
+      RESEND_VERIFICATION_COOLDOWN_SECONDS: 60,
       ...overrides,
     },
     logger,
     isReady: async () => true,
+    mailer,
   });
+  return { app, sent, mailer };
+};
+
+const build = (overrides = {}) => buildWithMailer(overrides).app;
 
 const account = {
   name: 'Budi',
@@ -82,8 +95,24 @@ const only = (cookie, name) =>
     .split('; ')
     .find((c) => c.startsWith(`${name}=`));
 
-async function login(app) {
-  await post(app, '/register', account).expect(202);
+const extractToken = (text, path) => {
+  const escaped = path.replaceAll('/', '\\/');
+  const match = text.match(new RegExp(`${escaped}#token=([^\\s"']+)`));
+  assert.ok(match?.[1], `token untuk ${path} harus ada di email`);
+  return match[1];
+};
+
+async function registerAndVerify(app, sent, acc = account) {
+  const beforeCount = sent.length;
+  await post(app, '/register', acc).expect(202);
+  assert.equal(sent.length, beforeCount + 1);
+  const token = extractToken(sent.at(-1).text, '/verify-email');
+  await post(app, '/verify-email', { token }).expect(200);
+  return token;
+}
+
+async function login(app, sent) {
+  await registerAndVerify(app, sent);
 
   return cookiesOf(
     await post(app, '/login', credentials).expect(200),
@@ -105,11 +134,13 @@ describe('authentication', () => {
 
     await Promise.all([
       User.init(),
+      AuthToken.init(),
       Session.init(),
     ]);
 
     await Promise.all([
       User.createIndexes(),
+      AuthToken.createIndexes(),
       Session.createIndexes(),
     ]);
   });
@@ -117,17 +148,23 @@ describe('authentication', () => {
   beforeEach(() =>
     Promise.all([
       User.deleteMany({}),
+      AuthToken.deleteMany({}),
       Session.deleteMany({}),
     ]),
   );
 
   after(disconnectDatabase);
 
-  test('register menyimpan hash argon2id, bukan password', async () => {
-    const res = await post(build(), '/register', account)
+  test('register menyimpan hash argon2id, email belum terverifikasi, dan kirim email verifikasi', async () => {
+    const { app, sent } = buildWithMailer();
+
+    const res = await post(app, '/register', account)
       .expect(202);
 
     assert.equal(res.headers['set-cookie'], undefined);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, account.email);
+    assert.match(sent[0].text, /\/verify-email#token=/);
 
     const user = await User.findOne({
       email: account.email,
@@ -136,14 +173,51 @@ describe('authentication', () => {
       .lean();
 
     assert.match(user.passwordHash, /^\$argon2id\$/);
+    assert.equal(user.emailVerifiedAt, null);
     assert.ok(!JSON.stringify(user).includes(account.password));
+
+    // Token verifikasi tidak pernah disimpan dalam bentuk asli di database.
+    const token = extractToken(sent[0].text, '/verify-email');
+    const storedToken = await AuthToken.findOne().lean();
+    assert.ok(storedToken);
+    assert.ok(!JSON.stringify(storedToken).includes(token));
   });
 
-  test('register email yang sama memberi respons identik tanpa mengubah akun', async () => {
-    const app = build();
+  test('login ditolak (403 EMAIL_NOT_VERIFIED) sebelum verifikasi email, dan berhasil sesudah verifikasi', async () => {
+    const { app, sent } = buildWithMailer();
 
-    const first = await post(app, '/register', account)
-      .expect(202);
+    await post(app, '/register', account).expect(202);
+
+    // Password salah tetap 401 (tidak membocorkan status verifikasi).
+    const wrong = await post(app, '/login', {
+      ...credentials,
+      password: 'password-salah-banget',
+    }).expect(401);
+    assert.equal(wrong.body.error.code, 'INVALID_CREDENTIALS');
+
+    // Password benar tapi belum verifikasi -> 403 EMAIL_NOT_VERIFIED.
+    const unverified = await post(app, '/login', credentials).expect(403);
+    assert.equal(unverified.body.error.code, 'EMAIL_NOT_VERIFIED');
+    assert.equal(unverified.headers['set-cookie'], undefined);
+
+    // Verifikasi token via POST.
+    const token = extractToken(sent[0].text, '/verify-email');
+    await post(app, '/verify-email', { token }).expect(200);
+
+    // Token hanya bisa dipakai satu kali.
+    const reused = await post(app, '/verify-email', { token }).expect(400);
+    assert.equal(reused.body.error.code, 'VERIFICATION_TOKEN_INVALID');
+
+    // Login berhasil setelah verifikasi.
+    const res = await post(app, '/login', credentials).expect(200);
+    assert.ok(res.body.user.emailVerifiedAt);
+  });
+
+  test('register ulang email terverifikasi memberi respons identik tanpa mengubah akun', async () => {
+    const { app, sent } = buildWithMailer();
+
+    await registerAndVerify(app, sent);
+    const countAfterVerify = sent.length;
 
     const second = await post(app, '/register', {
       ...account,
@@ -151,10 +225,173 @@ describe('authentication', () => {
       password: 'password-penyerang-123',
     }).expect(202);
 
-    assert.deepEqual(second.body, first.body);
+    assert.equal(sent.length, countAfterVerify);
     assert.equal(await User.countDocuments(), 1);
+    assert.ok(second.body.message);
 
     await post(app, '/login', credentials).expect(200);
+  });
+
+  test('anti-squatting: register ulang email yang BELUM terverifikasi menimpa password & kirim token baru setelah cooldown', async () => {
+    const { app, sent } = buildWithMailer({
+      RESEND_VERIFICATION_COOLDOWN_SECONDS: 0,
+    });
+
+    await post(app, '/register', {
+      ...account,
+      password: 'password-iseng-orang-lain',
+    }).expect(202);
+
+    const oldToken = extractToken(sent[0].text, '/verify-email');
+
+    await post(app, '/register', account).expect(202);
+    assert.equal(sent.length, 2);
+    assert.equal(await User.countDocuments(), 1);
+
+    const newToken = extractToken(sent[1].text, '/verify-email');
+    // Token lama sudah diganti.
+    await post(app, '/verify-email', { token: oldToken }).expect(400);
+    await post(app, '/verify-email', { token: newToken }).expect(200);
+
+    // Password pemilik asli bisa login.
+    await post(app, '/login', credentials).expect(200);
+  });
+
+  test('resend-verification menghormati cooldown dan respons identik untuk email tak dikenal / sudah terverifikasi', async () => {
+    const { app, sent } = buildWithMailer({
+      RESEND_VERIFICATION_COOLDOWN_SECONDS: 60,
+    });
+
+    await post(app, '/register', account).expect(202);
+    assert.equal(sent.length, 1);
+
+    // Dalam cooldown -> tidak mengirim email kedua, tapi respons tetap 202.
+    const withinCooldown = await post(app, '/resend-verification', {
+      email: account.email,
+    }).expect(202);
+    assert.equal(sent.length, 1);
+
+    // Email tak dikenal -> respons identik, tidak mengirim email.
+    const unknown = await post(app, '/resend-verification', {
+      email: 'tidak-ada@example.com',
+    }).expect(202);
+    assert.deepEqual(unknown.body, withinCooldown.body);
+    assert.equal(sent.length, 1);
+
+    // Mundurkan createdAt token agar melewati cooldown (timestamps immutable di Mongoose).
+    await AuthToken.collection.updateMany(
+      {},
+      { $set: { createdAt: new Date(Date.now() - 120_000) } },
+    );
+
+    await post(app, '/resend-verification', {
+      email: account.email,
+    }).expect(202);
+    assert.equal(sent.length, 2);
+
+    // Verifikasi dengan token terbaru.
+    const latestToken = extractToken(sent[1].text, '/verify-email');
+    await post(app, '/verify-email', { token: latestToken }).expect(200);
+
+    // Sudah terverifikasi -> resend tidak mengirim email lagi.
+    await post(app, '/resend-verification', {
+      email: account.email,
+    }).expect(202);
+    assert.equal(sent.length, 2);
+  });
+
+  test('forgot-password dan reset-password memperbarui password dan mencabut seluruh sesi aktif', async () => {
+    const { app, sent } = buildWithMailer({
+      RESEND_VERIFICATION_COOLDOWN_SECONDS: 0,
+    });
+
+    await registerAndVerify(app, sent);
+
+    // Buat 2 sesi aktif (mis. desktop & mobile).
+    const sessionA = cookiesOf(await post(app, '/login', credentials).expect(200));
+    const sessionB = cookiesOf(await post(app, '/login', credentials).expect(200));
+    await me(app, sessionA).expect(200);
+    await me(app, sessionB).expect(200);
+
+    // Forgot password untuk email tak dikenal tetap 202 identik.
+    const unknown = await post(app, '/forgot-password', {
+      email: 'ghost@example.com',
+    }).expect(202);
+
+    const known = await post(app, '/forgot-password', {
+      email: account.email,
+    }).expect(202);
+    assert.deepEqual(unknown.body, known.body);
+
+    const resetToken = extractToken(sent.at(-1).text, '/reset-password');
+
+    // Token reset password tidak boleh dipakai di endpoint verify-email.
+    await post(app, '/verify-email', { token: resetToken }).expect(400);
+
+    const newPassword = 'kata-sandi-baru-super-aman-2';
+    await post(app, '/reset-password', {
+      token: resetToken,
+      password: newPassword,
+    }).expect(200);
+
+    // Token reset hanya bisa dipakai sekali.
+    await post(app, '/reset-password', {
+      token: resetToken,
+      password: 'kata-sandi-baru-lain-3',
+    }).expect(400);
+
+    // Semua sesi lama dicabut.
+    await me(app, sessionA).expect(401);
+    await me(app, sessionB).expect(401);
+    assert.equal(await Session.countDocuments(), 0);
+
+    // Password lama ditolak, password baru diterima.
+    await post(app, '/login', credentials).expect(401);
+    await post(app, '/login', {
+      email: account.email,
+      password: newPassword,
+    }).expect(200);
+  });
+
+  test('reset-password sekaligus memverifikasi email akun yang sebelumnya belum terverifikasi', async () => {
+    const { app, sent } = buildWithMailer({
+      RESEND_VERIFICATION_COOLDOWN_SECONDS: 0,
+    });
+
+    await post(app, '/register', account).expect(202);
+    await post(app, '/forgot-password', { email: account.email }).expect(202);
+
+    const resetToken = extractToken(sent.at(-1).text, '/reset-password');
+    const newPassword = 'kata-sandi-baru-terverifikasi-1';
+
+    await post(app, '/reset-password', {
+      token: resetToken,
+      password: newPassword,
+    }).expect(200);
+
+    await post(app, '/login', {
+      email: account.email,
+      password: newPassword,
+    }).expect(200);
+  });
+
+  test('token verifikasi & reset yang kedaluwarsa ditolak', async () => {
+    const { app, sent } = buildWithMailer({
+      RESEND_VERIFICATION_COOLDOWN_SECONDS: 0,
+    });
+
+    await post(app, '/register', account).expect(202);
+    const verifyToken = extractToken(sent.at(-1).text, '/verify-email');
+    await AuthToken.updateMany({}, { $set: { expiresAt: new Date(0) } });
+    await post(app, '/verify-email', { token: verifyToken }).expect(400);
+
+    await post(app, '/forgot-password', { email: account.email }).expect(202);
+    const resetToken = extractToken(sent.at(-1).text, '/reset-password');
+    await AuthToken.updateMany({}, { $set: { expiresAt: new Date(0) } });
+    await post(app, '/reset-password', {
+      token: resetToken,
+      password: 'kata-sandi-baru-kedaluwarsa',
+    }).expect(400);
   });
 
   test('register menolak input tidak valid dan field tambahan', async () => {
@@ -176,16 +413,16 @@ describe('authentication', () => {
   });
 
   test('login memberi cookie HttpOnly tanpa membocorkan hash atau token', async () => {
-    const app = build();
+    const { app, sent } = buildWithMailer();
 
-    await post(app, '/register', account).expect(202);
+    await registerAndVerify(app, sent);
 
     const res = await post(app, '/login', credentials)
       .expect(200);
 
     assert.deepEqual(
       Object.keys(res.body.user).sort(),
-      ['createdAt', 'email', 'id', 'name'],
+      ['createdAt', 'email', 'emailVerifiedAt', 'id', 'name'],
     );
 
     const cookies = res.headers['set-cookie'];
@@ -203,9 +440,9 @@ describe('authentication', () => {
   });
 
   test('cookie memakai atribut Secure di production', async () => {
-    const app = build({ NODE_ENV: 'production' });
+    const { app, sent } = buildWithMailer({ NODE_ENV: 'production' });
 
-    await post(app, '/register', account).expect(202);
+    await registerAndVerify(app, sent);
 
     const res = await post(app, '/login', credentials)
       .expect(200);
@@ -216,9 +453,9 @@ describe('authentication', () => {
   });
 
   test('login gagal tidak membedakan email tak dikenal dan password salah', async () => {
-    const app = build();
+    const { app, sent } = buildWithMailer();
 
-    await post(app, '/register', account).expect(202);
+    await registerAndVerify(app, sent);
 
     const wrong = await post(app, '/login', {
       ...credentials,
@@ -250,12 +487,12 @@ describe('authentication', () => {
   });
 
   test('protected route: tanpa, palsu, valid, dan kedaluwarsa', async () => {
-    const app = build();
+    const { app, sent } = buildWithMailer();
 
     await me(app).expect(401);
     await me(app, 'bl_access=palsu').expect(401);
 
-    const cookie = await login(app);
+    const cookie = await login(app, sent);
 
     const res = await me(app, cookie).expect(200);
 
@@ -278,8 +515,8 @@ describe('authentication', () => {
   });
 
   test('refresh merotasi token dan mematikan access token lama', async () => {
-    const app = build();
-    const first = await login(app);
+    const { app, sent } = buildWithMailer();
+    const first = await login(app, sent);
 
     const res = await post(
       app,
@@ -300,9 +537,9 @@ describe('authentication', () => {
   });
 
   test('pemakaian ulang refresh token mencabut seluruh sesi', async () => {
-    const app = build();
+    const { app, sent } = buildWithMailer();
 
-    const first = await login(app);
+    const first = await login(app, sent);
 
     const second = cookiesOf(
       await post(app, '/refresh', undefined, first)
@@ -321,8 +558,8 @@ describe('authentication', () => {
   });
 
   test('refresh ditolak setelah sesi melewati batas umur absolut', async () => {
-    const app = build();
-    const cookie = await login(app);
+    const { app, sent } = buildWithMailer();
+    const cookie = await login(app, sent);
 
     await Session.updateMany(
       {},
@@ -336,8 +573,8 @@ describe('authentication', () => {
   });
 
   test('logout mencabut sesi di server dan idempoten', async () => {
-    const app = build();
-    const cookie = await login(app);
+    const { app, sent } = buildWithMailer();
+    const cookie = await login(app, sent);
 
     const res = await post(
       app,
@@ -359,8 +596,8 @@ describe('authentication', () => {
   });
 
   test('CSRF: tanpa header atau origin asing ditolak', async () => {
-    const app = build();
-    const cookie = await login(app);
+    const { app, sent } = buildWithMailer();
+    const cookie = await login(app, sent);
 
     await request(app)
       .post(`${BASE}/logout`)
@@ -393,5 +630,53 @@ describe('authentication', () => {
     const res = await attempt().expect(429);
 
     assert.equal(res.body.error.code, 'RATE_LIMITED');
+  });
+
+  test('env validasi menolak MAIL_PROVIDER=resend tanpa RESEND_API_KEY', () => {
+    assert.throws(
+      () =>
+        loadEnv({
+          NODE_ENV: 'test',
+          MONGODB_URI: uri,
+          SESSION_SECRET: 'test-only-secret-0123456789-abcdefghij',
+          MAIL_PROVIDER: 'resend',
+        }),
+      /RESEND_API_KEY/,
+    );
+
+    const parsed = loadEnv({
+      NODE_ENV: 'test',
+      MONGODB_URI: uri,
+      SESSION_SECRET: 'test-only-secret-0123456789-abcdefghij',
+      CORS_ORIGINS: 'https://bizzlabcrm.com/',
+    });
+    assert.equal(parsed.APP_PUBLIC_URL, 'https://bizzlabcrm.com');
+  });
+
+  test('ResendMailer mengirim payload yang benar ke Resend API', async () => {
+    const calls = [];
+    const mailer = createResendMailer({
+      apiKey: 're_test_key',
+      from: 'BizzLab CRM <no-reply@mail.bizzlabcrm.com>',
+      logger,
+      fetchFn: async (url, init) => {
+        calls.push({ url, init });
+        return new Response(JSON.stringify({ id: 'email_123' }), { status: 200 });
+      },
+    });
+
+    await mailer.send({
+      to: 'user@example.com',
+      subject: 'Uji Coba',
+      html: '<p>Halo</p>',
+      text: 'Halo',
+    });
+
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, 'https://api.resend.com/emails');
+    assert.equal(calls[0].init.headers.Authorization, 'Bearer re_test_key');
+    const payload = JSON.parse(calls[0].init.body);
+    assert.deepEqual(payload.to, ['user@example.com']);
+    assert.equal(payload.subject, 'Uji Coba');
   });
 });

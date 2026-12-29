@@ -9,14 +9,22 @@ const email = z
   .max(254)
   .pipe(z.email());
 
+const newPassword = z
+  .string()
+  .min(12, 'Password minimal 12 karakter')
+  .max(128);
+
+const authToken = z
+  .string()
+  .trim()
+  .min(16, 'Token tidak valid')
+  .max(256, 'Token tidak valid');
+
 // Validasi request registrasi.
 export const registerBody = z.strictObject({
   name: z.string().trim().min(1).max(100),
   email,
-  password: z
-    .string()
-    .min(12, 'Password minimal 12 karakter')
-    .max(128),
+  password: newPassword,
 });
 
 // Validasi request login.
@@ -27,8 +35,27 @@ export const loginBody = z.strictObject({
   password: z.string().min(1).max(128),
 });
 
-// Type hasil validasi untuk registrasi.
-export type RegisterBody = z.infer<typeof registerBody>;
+export const verifyEmailBody = z.strictObject({
+  token: authToken,
+});
 
-// Type hasil validasi untuk login.
+export const resendVerificationBody = z.strictObject({
+  email,
+});
+
+export const forgotPasswordBody = z.strictObject({
+  email,
+});
+
+export const resetPasswordBody = z.strictObject({
+  token: authToken,
+  password: newPassword,
+});
+
+// Type hasil validasi.
+export type RegisterBody = z.infer<typeof registerBody>;
 export type LoginBody = z.infer<typeof loginBody>;
+export type VerifyEmailBody = z.infer<typeof verifyEmailBody>;
+export type ResendVerificationBody = z.infer<typeof resendVerificationBody>;
+export type ForgotPasswordBody = z.infer<typeof forgotPasswordBody>;
+export type ResetPasswordBody = z.infer<typeof resetPasswordBody>;

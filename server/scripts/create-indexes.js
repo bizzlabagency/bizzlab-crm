@@ -1,6 +1,7 @@
 ﻿import { loadEnv } from '../dist/config/env.js';
 import { connectDatabase, disconnectDatabase } from '../dist/db/mongoose.js';
 import { AuditLog } from '../dist/models/audit-log.js';
+import { AuthToken } from '../dist/models/auth-token.js';
 import { Category } from '../dist/models/category.js';
 import { Interaction } from '../dist/models/interaction.js';
 import { Invitation } from '../dist/models/invitation.js';
@@ -24,6 +25,7 @@ await connectDatabase(env, logger);
 try {
   for (const model of [
     User,
+    AuthToken,
     Session,
     Workspace,
     Membership,

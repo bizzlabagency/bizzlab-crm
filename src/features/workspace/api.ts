@@ -45,7 +45,11 @@ export const workspaceApi = {
   removeMember: (id: string, userId: string) =>
     api.request(`${path(id)}/members/${userId}`, { method: 'DELETE' }),
   invite: (id: string, email: string, role: Role) =>
-    api.request(`${path(id)}/invitations`, { method: 'POST', body: { email, role }, schema: z.object({ link: z.string() }) }),
+    api.request(`${path(id)}/invitations`, {
+      method: 'POST',
+      body: { email, role },
+      schema: z.object({ link: z.string(), emailSent: z.boolean().optional() }),
+    }),
   revoke: (id: string, invitationId: string) =>
     api.request(`${path(id)}/invitations/${invitationId}`, { method: 'DELETE' }),
   accept: (token: string) =>

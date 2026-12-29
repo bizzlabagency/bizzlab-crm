@@ -59,11 +59,23 @@ export function InvitePanel() {
           <option value="member">Member</option>
           {active.role === 'owner' && <option value="admin">Admin</option>}
         </select>
-        <Button type="submit" isLoading={invite.isPending}>Buat link</Button>
+        <Button type="submit" isLoading={invite.isPending}>Kirim undangan</Button>
       </form>
       {invite.isError && <p role="alert" className="mt-3 text-sm text-danger">{getErrorMessage(invite.error)}</p>}
       {invite.data && (
         <div className="mt-4 space-y-2">
+          <p
+            role="status"
+            className={
+              invite.data.emailSent === false
+                ? 'text-xs text-warning'
+                : 'text-xs text-success'
+            }
+          >
+            {invite.data.emailSent === false
+              ? 'Undangan dibuat, namun email gagal terkirim. Silakan salin dan kirim link di bawah secara manual.'
+              : 'Email undangan telah dikirim. Anda juga dapat menyalin link di bawah sebagai cadangan.'}
+          </p>
           <TextField label="Link undangan" readOnly value={invite.data.link} hint="Hanya tampil sekali. Berlaku 7 hari." />
           <Button variant="secondary" onClick={() => void copy(invite.data.link)}>Salin link</Button>
         </div>

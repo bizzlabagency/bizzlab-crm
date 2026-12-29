@@ -22,6 +22,42 @@ export const authApi = {
     });
   },
 
+  verifyEmail(token: string) {
+    return api.request('/auth/verify-email', {
+      method: 'POST',
+      body: { token },
+      schema: messageResponse,
+      skipAuthRefresh: true,
+    });
+  },
+
+  resendVerification(email: string) {
+    return api.request('/auth/resend-verification', {
+      method: 'POST',
+      body: { email },
+      schema: messageResponse,
+      skipAuthRefresh: true,
+    });
+  },
+
+  forgotPassword(email: string) {
+    return api.request('/auth/forgot-password', {
+      method: 'POST',
+      body: { email },
+      schema: messageResponse,
+      skipAuthRefresh: true,
+    });
+  },
+
+  resetPassword(input: { token: string; password: string }) {
+    return api.request('/auth/reset-password', {
+      method: 'POST',
+      body: input,
+      schema: messageResponse,
+      skipAuthRefresh: true,
+    });
+  },
+
   login(values: LoginValues) {
     return withAuthLock(async () => {
       const { user } = await api.request('/auth/login', {

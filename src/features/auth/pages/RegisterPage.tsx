@@ -1,15 +1,18 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
 
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
 import { authApi } from '@/features/auth/api';
+import { ResendVerificationButton } from '@/features/auth/components/ResendVerificationButton';
 import { getErrorMessage } from '@/features/auth/error-message';
 import { registerFormSchema } from '@/features/auth/schemas';
 
 export function RegisterPage() {
+  const [submittedEmail, setSubmittedEmail] = useState('');
   const {
     register,
     handleSubmit,
@@ -19,16 +22,40 @@ export function RegisterPage() {
     defaultValues: { name: '', email: '', password: '', confirmPassword: '' },
   });
 
-  const mutation = useMutation({ mutationFn: authApi.register, gcTime: 0 });
+  const mutation = useMutation({
+    mutationFn: authApi.register,
+    gcTime: 0,
+    onSuccess: (_data, variables) => {
+      setSubmittedEmail(variables.email.trim().toLowerCase());
+    },
+  });
 
   if (mutation.isSuccess) {
     return (
-      <div role="status">
-        <h1 className="text-xl font-semibold">Permintaan diterima</h1>
-        <p className="mt-2 text-muted">Silakan masuk dengan akun Anda.</p>
-        <Link to="/login" className="mt-4 inline-block text-primary underline">
-          Ke halaman masuk
-        </Link>
+      <div role="status" className="space-y-4">
+        <h1 className="text-xl font-semibold">Cek email Anda</h1>
+        <p className="text-sm text-muted">
+          Jika alamat <span className="font-medium text-text">{submittedEmail}</span>{' '}
+          belum terverifikasi, kami telah mengirimkan link verifikasi ke inbox Anda.
+          Buka tautan tersebut untuk mengaktifkan akun sebelum masuk.
+        </p>
+        <p className="text-xs text-muted">
+          Tidak menemukan email? Periksa folder Spam atau Promosi, lalu kirim ulang
+          jika perlu.
+        </p>
+
+        <ResendVerificationButton
+          email={submittedEmail}
+          initialCooldownSeconds={60}
+          className="w-full"
+        />
+
+        <p className="pt-1 text-center text-sm text-muted">
+          Sudah verifikasi?{' '}
+          <Link to="/login" className="text-primary underline">
+            Ke halaman masuk
+          </Link>
+        </p>
       </div>
     );
   }
@@ -79,6 +106,13 @@ export function RegisterPage() {
       <Button type="submit" isLoading={mutation.isPending} className="w-full">
         Daftar
       </Button>
+
+      <p className="text-center text-sm text-muted">
+        Sudah punya akun?{' '}
+        <Link to="/login" className="text-primary underline">
+          Masuk
+        </Link>
+      </p>
     </form>
   );
 }

@@ -159,6 +159,25 @@ export const router = createBrowserRouter([
         }),
       },
       {
+        Component: AuthLayout,
+        children: [
+          {
+            path: '/verify-email',
+            lazy: async () => ({
+              Component: (await import('@/features/auth/pages/VerifyEmailPage'))
+                .VerifyEmailPage,
+            }),
+          },
+          {
+            path: '/reset-password',
+            lazy: async () => ({
+              Component: (await import('@/features/auth/pages/ResetPasswordPage'))
+                .ResetPasswordPage,
+            }),
+          },
+        ],
+      },
+      {
         Component: GuestOnly,
         children: [
           {
@@ -175,6 +194,13 @@ export const router = createBrowserRouter([
                 lazy: async () => ({
                   Component: (await import('@/features/auth/pages/RegisterPage'))
                     .RegisterPage,
+                }),
+              },
+              {
+                path: '/forgot-password',
+                lazy: async () => ({
+                  Component: (await import('@/features/auth/pages/ForgotPasswordPage'))
+                    .ForgotPasswordPage,
                 }),
               },
             ],
