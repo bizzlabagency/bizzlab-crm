@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -108,9 +109,17 @@ export function ProjectPaymentsSection({ projectId }: { projectId: string }) {
     <section className="mt-6 border-t border-border pt-4">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-semibold">Pembayaran</h2>
-        {canAddPayment && (
-          <Button onClick={() => open('new')}>Catat pembayaran</Button>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            to={`/projects/${projectId}/billing`}
+            className="text-sm font-medium text-primary underline"
+          >
+            Cetak tagihan
+          </Link>
+          {canAddPayment && (
+            <Button onClick={() => open('new')}>Catat pembayaran</Button>
+          )}
+        </div>
       </div>
 
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
@@ -176,32 +185,38 @@ export function ProjectPaymentsSection({ projectId }: { projectId: string }) {
             { header: 'Tanggal', cell: (p) => formatDateTime(p.paidAt) },
             { header: 'Metode', cell: (p) => PAYMENT_METHOD_LABEL[p.method] },
             { header: 'Nominal', align: 'right', cell: (p) => formatRupiah(p.amount) },
-            ...(canManage
-              ? [
-                  {
-                    header: 'Aksi',
-                    align: 'right' as const,
-                    cell: (p: Payment) => (
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="secondary"
-                          aria-label={`Ubah ${p.label}`}
-                          onClick={() => open(p)}
-                        >
-                          Ubah
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          aria-label={`Hapus ${p.label}`}
-                          onClick={() => setRemoving(p)}
-                        >
-                          Hapus
-                        </Button>
-                      </div>
-                    ),
-                  },
-                ]
-              : []),
+            {
+              header: 'Aksi',
+              align: 'right' as const,
+              cell: (p: Payment) => (
+                <div className="flex items-center justify-end gap-2">
+                  <Link
+                    to={`/projects/${projectId}/payments/${p.id}/receipt`}
+                    className="text-sm font-medium text-primary underline"
+                  >
+                    Kwitansi
+                  </Link>
+                  {canManage && (
+                    <>
+                      <Button
+                        variant="secondary"
+                        aria-label={`Ubah ${p.label}`}
+                        onClick={() => open(p)}
+                      >
+                        Ubah
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        aria-label={`Hapus ${p.label}`}
+                        onClick={() => setRemoving(p)}
+                      >
+                        Hapus
+                      </Button>
+                    </>
+                  )}
+                </div>
+              ),
+            },
           ]}
         />
       )}

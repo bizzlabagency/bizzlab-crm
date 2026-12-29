@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
+import { defaultCategoryId, type Category } from '@/features/categories/api';
 import { formatDateTime } from '@/features/prospects/format';
 import {
   PROJECT_CATEGORY_LABEL,
@@ -19,6 +20,7 @@ interface Props {
   workspaceId: string;
   userId: string;
   statuses: readonly ProjectStatus[];
+  categories: readonly Category[];
   project: Project | null;
   isSaving: boolean;
   error: string | null;
@@ -30,6 +32,7 @@ export function ProjectForm({
   workspaceId,
   userId,
   statuses,
+  categories,
   project,
   isSaving,
   error,
@@ -45,6 +48,9 @@ export function ProjectForm({
 
   const [ownerId, setOwnerId] = useState(project ? (project.ownerId ?? '') : userId);
   const [statusId, setStatusId] = useState(defaultStatusId);
+  const [categoryId, setCategoryId] = useState(
+    project?.categoryId ?? defaultCategoryId(categories),
+  );
   const [category, setCategory] = useState<ProjectCategory>(project?.category ?? 'regular');
   const [valueInput, setValueInput] = useState(
     project && project.category !== 'pro_bono' ? String(project.value) : '',
@@ -67,6 +73,7 @@ export function ProjectForm({
           company: text('company'),
           description: text('description'),
           statusId,
+          ...(categoryId ? { categoryId } : {}),
           category,
           value: isProBono ? 0 : Number(valueInput || 0),
           ownerId: ownerId || null,
@@ -89,6 +96,21 @@ export function ProjectForm({
 
       <label className="text-sm font-medium">
         <span className="mb-1.5 block">Kategori</span>
+        <select
+          className={selectClass}
+          value={categoryId}
+          onChange={(e) => setCategoryId(e.target.value)}
+        >
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="text-sm font-medium">
+        <span className="mb-1.5 block">Tipe kontrak</span>
         <select
           className={selectClass}
           value={category}

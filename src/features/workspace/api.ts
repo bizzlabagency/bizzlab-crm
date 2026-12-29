@@ -38,6 +38,8 @@ export const invitationsQuery = (id: string) =>
 export const workspaceApi = {
   create: async (name: string) =>
     (await api.request('/workspaces', { method: 'POST', body: { name }, schema: z.object({ workspace }) })).workspace,
+  rename: async (id: string, name: string) =>
+    (await api.request(path(id), { method: 'PATCH', body: { name }, schema: z.object({ workspace }) })).workspace,
   setRole: (id: string, userId: string, role: Role) =>
     api.request(`${path(id)}/members/${userId}`, { method: 'PATCH', body: { role } }),
   removeMember: (id: string, userId: string) =>

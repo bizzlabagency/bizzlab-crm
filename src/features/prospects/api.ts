@@ -10,6 +10,7 @@ const prospect = z.object({
   email: z.string(),
   phone: z.string(),
   stageId: z.string(),
+  categoryId: z.string().nullable(),
   value: z.number(),
   ownerId: z.string().nullable(),
   nextFollowUpAt: z.string().nullable(),
@@ -38,6 +39,7 @@ export interface ProspectInput {
   email: string;
   phone: string;
   stageId: string;
+  categoryId?: string;
   value: number;
   ownerId: string | null;
   nextFollowUpAt: string | null;
@@ -46,6 +48,7 @@ export interface ProspectInput {
 export interface ProspectFilters {
   q: string;
   stageId: string;
+  categoryId: string;
   ownerId: string;
   sort: string;
   page: number;
@@ -62,11 +65,15 @@ export const stagesQuery = (workspaceId: string) =>
 
 export const prospectsKey = (workspaceId: string) => ['workspaces', workspaceId, 'prospects'] as const;
 
-export const prospectsQuery = (workspaceId: string, { q, stageId, ownerId, sort, page: current }: ProspectFilters) => {
+export const prospectsQuery = (
+  workspaceId: string,
+  { q, stageId, categoryId, ownerId, sort, page: current }: ProspectFilters,
+) => {
   const params = new URLSearchParams({ page: String(current), sort });
   if (ownerId) params.set('ownerId', ownerId);
   if (q) params.set('q', q);
   if (stageId) params.set('stageId', stageId);
+  if (categoryId) params.set('categoryId', categoryId);
 
   return queryOptions({
     queryKey: [...prospectsKey(workspaceId), params.toString()],

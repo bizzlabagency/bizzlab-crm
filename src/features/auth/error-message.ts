@@ -73,6 +73,25 @@ export function getErrorMessage(error: unknown): string {
     return 'Nilai proyek tidak boleh lebih kecil dari total pembayaran yang sudah tercatat.';
   }
 
+  if (error.code === 'INVALID_CATEGORY') {
+    return 'Kategori sudah tidak tersedia. Muat ulang halaman.';
+  }
+  if (error.code === 'CATEGORIES_MISSING') return 'Kategori workspace belum tersedia.';
+  if (error.code === 'CATEGORY_NAME_TAKEN') return 'Nama kategori sudah dipakai.';
+  if (error.code === 'CATEGORY_LIMIT') {
+    return 'Jumlah kategori sudah mencapai batas (50).';
+  }
+  if (error.code === 'CATEGORY_IN_USE') {
+    return 'Kategori masih dipakai. Pilih kategori tujuan.';
+  }
+  if (error.code === 'LAST_CATEGORY') {
+    return 'Workspace harus memiliki minimal satu kategori.';
+  }
+  if (error.code === 'CATEGORY_ORDER_MISMATCH') return 'Daftar kategori sudah berubah. Coba lagi.';
+  if (error.code === 'INVALID_TARGET_CATEGORY') {
+    return 'Kategori tujuan tidak valid. Pilih kategori lain.';
+  }
+
   if (error.code === 'NOT_FOUND') return 'Data tidak ditemukan. Muat ulang halaman.';
   if (error.code === 'CONFLICT') return 'Data sudah ada.';
 

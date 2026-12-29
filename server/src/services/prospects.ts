@@ -1,5 +1,6 @@
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 
+import { Category } from '../models/category.js';
 import { Membership, type Role } from '../models/membership.js';
 import { Prospect, type ProspectFields } from '../models/prospect.js';
 import { Stage } from '../models/stage.js';
@@ -10,6 +11,7 @@ import type {
 } from '../schemas/prospect.js';
 import { AppError } from '../utils/app-error.js';
 import { diffChanges, recordAudit } from './audit.js';
+import { resolveDefaultCategoryId } from './categories.js';
 import { notifyUser } from './notifications.js';
 import { lockWorkspace } from './workspace-lock.js';
 
@@ -19,6 +21,7 @@ const AUDIT_FIELDS = [
   'email',
   'phone',
   'stageId',
+  'categoryId',
   'value',
   'currency',
   'ownerId',
@@ -43,6 +46,7 @@ const toPublicProspect = (p: ProspectRecord) => ({
   email: p.email,
   phone: p.phone,
   stageId: p.stageId.toString(),
+  categoryId: p.categoryId?.toString() ?? null,
   value: p.value,
   currency: p.currency,
   ownerId: p.ownerId?.toString() ?? null,
@@ -77,7 +81,7 @@ async function findActive(
 }
 
 export async function listProspects(workspaceId: string, query: ListProspectsQuery) {
-  const { q, stageId, ownerId, sort, page, limit } = query;
+  const { q, stageId, categoryId, ownerId, sort, page, limit } = query;
   const match = q
     ? mongoose.trusted({ $regex: escapeRegex(q), $options: 'i' })
     : undefined;
@@ -86,6 +90,7 @@ export async function listProspects(workspaceId: string, query: ListProspectsQue
     workspaceId,
     deletedAt: null,
     ...(stageId && { stageId }),
+    ...(categoryId && { categoryId }),
     ...(ownerId && { ownerId }),
     ...(match && {
       $or: [{ name: match }, { company: match }, { email: match }, { phone: match }],
@@ -150,11 +155,25 @@ async function mutate<T>(
 // Referensi dari client harus milik workspace yang sama.
 async function assertReferences(
   workspaceId: string,
-  { stageId, ownerId }: { stageId?: string | undefined; ownerId?: string | null | undefined },
+  {
+    stageId,
+    categoryId,
+    ownerId,
+  }: {
+    stageId?: string | undefined;
+    categoryId?: string | undefined;
+    ownerId?: string | null | undefined;
+  },
   session: ClientSession,
 ): Promise<void> {
   if (stageId && !(await Stage.exists({ _id: stageId, workspaceId }).session(session))) {
     throw new AppError(400, 'INVALID_STAGE', 'Tahap tidak valid');
+  }
+  if (
+    categoryId &&
+    !(await Category.exists({ _id: categoryId, workspaceId, scope: 'prospect' }).session(session))
+  ) {
+    throw new AppError(400, 'INVALID_CATEGORY', 'Kategori prospek tidak valid');
   }
   if (ownerId && !(await Membership.exists({ workspaceId, userId: ownerId }).session(session))) {
     throw new AppError(400, 'INVALID_OWNER', 'Penanggung jawab harus anggota workspace');
@@ -178,6 +197,9 @@ export function createProspect(input: Actor & { data: CreateProspectBody }) {
       stageId = first.id as string;
     }
 
+    const categoryId =
+      data.categoryId ?? (await resolveDefaultCategoryId(workspaceId, 'prospect', session));
+
     const id = new mongoose.Types.ObjectId();
     await Prospect.create(
       [
@@ -186,6 +208,7 @@ export function createProspect(input: Actor & { data: CreateProspectBody }) {
           _id: id,
           workspaceId,
           stageId,
+          categoryId,
           ownerId: data.ownerId === undefined ? actorId : data.ownerId,
           createdBy: actorId,
         },
@@ -248,6 +271,7 @@ export function updateProspect(
       workspaceId,
       {
         stageId: data.stageId,
+        categoryId: data.categoryId,
         ownerId: data.ownerId === before.ownerId?.toString() ? null : data.ownerId,
       },
       session,
@@ -256,13 +280,22 @@ export function updateProspect(
     const changes = diffChanges(before, { ...before, ...data } as ProspectRecord, AUDIT_FIELDS);
     if (Object.keys(changes).length === 0) return toPublicProspect(before);
 
-    // Simpan nama tahap saat ini agar riwayat tidak berubah setelah rename.
-    let metadata = {};
+    // Simpan nama tahap & kategori saat ini agar riwayat tidak berubah setelah rename.
+    const metadata: Record<string, unknown> = {};
     if (changes.stageId) {
       const stages = await Stage.find({ workspaceId }).session(session).lean();
       const nameOf = (id: unknown) => stages.find((s) => String(s._id) === String(id))?.name;
-      metadata = {
-        stageNames: { before: nameOf(before.stageId), after: nameOf(data.stageId) },
+      metadata.stageNames = { before: nameOf(before.stageId), after: nameOf(data.stageId) };
+    }
+    if (changes.categoryId) {
+      const categories = await Category.find({ workspaceId, scope: 'prospect' })
+        .session(session)
+        .lean();
+      const nameOf = (id: unknown) =>
+        categories.find((c) => String(c._id) === String(id))?.name;
+      metadata.categoryNames = {
+        before: nameOf(before.categoryId),
+        after: nameOf(data.categoryId),
       };
     }
 

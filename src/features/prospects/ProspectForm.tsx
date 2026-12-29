@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { Button } from '@/components/ui/Button';
 import { TextField } from '@/components/ui/TextField';
+import { defaultCategoryId, type Category } from '@/features/categories/api';
 import type { Prospect, ProspectInput, Stage } from '@/features/prospects/api';
 import { formatDateTime, toLocalInput } from '@/features/prospects/format';
 import { membersQuery } from '@/features/workspace/api';
@@ -13,6 +14,7 @@ interface Props {
   workspaceId: string;
   userId: string;
   stages: readonly Stage[];
+  categories: readonly Category[];
   prospect: Prospect | null;
   isSaving: boolean;
   error: string | null;
@@ -20,10 +22,13 @@ interface Props {
   onCancel: () => void;
 }
 
-export function ProspectForm({ workspaceId, userId, stages, prospect, isSaving, error, onSubmit, onCancel }: Props) {
+export function ProspectForm({ workspaceId, userId, stages, categories, prospect, isSaving, error, onSubmit, onCancel }: Props) {
   const members = useQuery(membersQuery(workspaceId));
   const [ownerId, setOwnerId] = useState(prospect ? (prospect.ownerId ?? '') : userId);
   const [stageId, setStageId] = useState(prospect?.stageId ?? stages[0]?.id ?? '');
+  const [categoryId, setCategoryId] = useState(
+    prospect?.categoryId ?? defaultCategoryId(categories),
+  );
   const former = ownerId !== '' && members.data && !members.data.some((m) => m.userId === ownerId);
 
   return (
@@ -42,6 +47,7 @@ export function ProspectForm({ workspaceId, userId, stages, prospect, isSaving, 
           phone: text('phone'),
           value: Number(text('value') || 0),
           stageId,
+          ...(categoryId ? { categoryId } : {}),
           ownerId: ownerId || null,
           nextFollowUpAt: followUp ? new Date(followUp).toISOString() : null,
         });
@@ -59,6 +65,14 @@ export function ProspectForm({ workspaceId, userId, stages, prospect, isSaving, 
         <select className={selectClass} value={stageId} onChange={(e) => setStageId(e.target.value)}>
           {stages.map((s) => (
             <option key={s.id} value={s.id}>{s.name}</option>
+          ))}
+        </select>
+      </label>
+      <label className="text-sm font-medium">
+        <span className="mb-1.5 block">Kategori</span>
+        <select className={selectClass} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </select>
       </label>

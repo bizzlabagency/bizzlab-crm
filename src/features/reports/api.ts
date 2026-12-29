@@ -34,9 +34,19 @@ const dashboardReport = z.object({
         totalValue: z.number(),
       }),
     ),
+    byCategory: z.array(
+      z.object({
+        categoryId: z.string(),
+        name: z.string(),
+        count: z.number(),
+        totalValue: z.number(),
+      }),
+    ),
     conversion: z.object({
       wonProspectsCount: z.number(),
       convertedProjectsCount: z.number(),
+      unconvertedWonCount: z.number(),
+      wonStageId: z.string().nullable(),
     }),
   }),
   projects: z.object({
@@ -45,6 +55,14 @@ const dashboardReport = z.object({
         statusId: z.string(),
         name: z.string(),
         type: z.enum(['active', 'completed', 'cancelled']),
+        count: z.number(),
+        totalValue: z.number(),
+      }),
+    ),
+    byBusinessCategory: z.array(
+      z.object({
+        categoryId: z.string(),
+        name: z.string(),
         count: z.number(),
         totalValue: z.number(),
       }),
@@ -121,6 +139,27 @@ export function formatYearMonth(ym: string): string {
   const [year, month] = ym.split('-').map(Number);
   if (!year || !month) return ym;
   return monthFormatter.format(new Date(Date.UTC(year, month - 1, 1)));
+}
+
+export function formatCompactRupiah(value: number): string {
+  const abs = Math.abs(value);
+  const sign = value < 0 ? '-' : '';
+  if (abs >= 1_000_000_000) {
+    const num = (abs / 1_000_000_000)
+      .toFixed(abs % 1_000_000_000 === 0 ? 0 : 1)
+      .replace('.', ',');
+    return `${sign}Rp${num}M`;
+  }
+  if (abs >= 1_000_000) {
+    const num = (abs / 1_000_000)
+      .toFixed(abs % 1_000_000 === 0 ? 0 : 1)
+      .replace('.', ',');
+    return `${sign}Rp${num}jt`;
+  }
+  if (abs >= 1_000) {
+    return `${sign}Rp${Math.round(abs / 1_000)}rb`;
+  }
+  return `${sign}Rp${abs}`;
 }
 
 export const reportsKey = (workspaceId: string) =>

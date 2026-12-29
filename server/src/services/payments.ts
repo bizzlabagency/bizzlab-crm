@@ -44,11 +44,9 @@ interface Actor {
 }
 
 const nameCollator = new Intl.Collator('id', { sensitivity: 'base' });
-const rupiah = new Intl.NumberFormat('id-ID', {
-  style: 'currency',
-  currency: 'IDR',
-  maximumFractionDigits: 0,
-});
+const numberId = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
+const formatRupiah = (value: number) =>
+  value < 0 ? `-Rp${numberId.format(Math.abs(value))}` : `Rp${numberId.format(value)}`;
 
 const toPublicPayment = (p: PaymentRecord) => ({
   id: p._id.toString(),
@@ -392,7 +390,7 @@ export function createPayment(
         actorId,
         type: 'payment.recorded',
         title: `Pembayaran baru: ${project.name}`,
-        body: `${created.label} sebesar ${rupiah.format(created.amount)} dicatat.`,
+        body: `${created.label} sebesar ${formatRupiah(created.amount)} dicatat.`,
         targetPath: `/projects/${project._id.toString()}`,
       },
       session,

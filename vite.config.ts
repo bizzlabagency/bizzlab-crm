@@ -17,6 +17,21 @@ export default defineConfig(({ mode }) => {
       },
     },
 
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|react-router)/ },
+              { name: 'vendor-query', test: /node_modules[\\/]@tanstack/ },
+              { name: 'vendor-zod', test: /node_modules[\\/]zod/ },
+              { name: 'vendor-icons', test: /node_modules[\\/]lucide-react/ },
+            ],
+          },
+        },
+      },
+    },
+
     server: {
       port: 5173,
       strictPort: true,

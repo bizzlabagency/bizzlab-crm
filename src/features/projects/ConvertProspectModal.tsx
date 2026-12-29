@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { TextField } from '@/components/ui/TextField';
+import { defaultCategoryId, type Category } from '@/features/categories/api';
 import type { Prospect } from '@/features/prospects/api';
 import {
   PROJECT_CATEGORY_LABEL,
@@ -20,7 +21,9 @@ interface Props {
   workspaceId: string;
   userId: string;
   prospect: Prospect;
+  prospectCategoryName?: string;
   statuses: readonly ProjectStatus[];
+  categories: readonly Category[];
   isSaving: boolean;
   error: string | null;
   onSubmit: (input: ProjectInput) => void;
@@ -32,7 +35,9 @@ export function ConvertProspectModal({
   workspaceId,
   userId,
   prospect,
+  prospectCategoryName,
   statuses,
+  categories,
   isSaving,
   error,
   onSubmit,
@@ -46,7 +51,9 @@ export function ConvertProspectModal({
           workspaceId={workspaceId}
           userId={userId}
           prospect={prospect}
+          prospectCategoryName={prospectCategoryName}
           statuses={statuses}
+          categories={categories}
           isSaving={isSaving}
           error={error}
           onSubmit={onSubmit}
@@ -61,7 +68,9 @@ function ConvertForm({
   workspaceId,
   userId,
   prospect,
+  prospectCategoryName,
   statuses,
+  categories,
   isSaving,
   error,
   onSubmit,
@@ -70,12 +79,20 @@ function ConvertForm({
   const members = useQuery(membersQuery(workspaceId));
   const defaultStatusId =
     statuses.find((s) => s.type === 'active')?.id ?? statuses[0]?.id ?? '';
+  const matchedCategoryId = prospectCategoryName
+    ? categories.find(
+        (c) => c.name.toLowerCase() === prospectCategoryName.toLowerCase(),
+      )?.id
+    : undefined;
   const activeProspectOwner =
     prospect.ownerId && members.data?.some((m) => m.userId === prospect.ownerId)
       ? prospect.ownerId
       : null;
 
   const [statusId, setStatusId] = useState(defaultStatusId);
+  const [categoryId, setCategoryId] = useState(
+    matchedCategoryId ?? defaultCategoryId(categories),
+  );
   const [ownerId, setOwnerId] = useState(activeProspectOwner ?? userId);
   const [category, setCategory] = useState<ProjectCategory>('regular');
   const [valueInput, setValueInput] = useState(String(prospect.value));
@@ -95,6 +112,7 @@ function ConvertForm({
           company: text('company'),
           description: text('description'),
           statusId,
+          ...(categoryId ? { categoryId } : {}),
           category,
           value: isProBono ? 0 : Number(valueInput || 0),
           ownerId: ownerId || null,
@@ -116,7 +134,22 @@ function ConvertForm({
       />
 
       <label className="text-sm font-medium">
-        <span className="mb-1.5 block">Kategori</span>
+        <span className="mb-1.5 block">Kategori proyek</span>
+        <select
+          className={selectClass}
+          value={categoryId}
+          onChange={(e) => setCategoryId(e.target.value)}
+        >
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="text-sm font-medium">
+        <span className="mb-1.5 block">Tipe kontrak</span>
         <select
           className={selectClass}
           value={category}

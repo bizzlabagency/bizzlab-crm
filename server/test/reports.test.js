@@ -9,6 +9,7 @@ import { createApp } from '../dist/app.js';
 import { loadEnv } from '../dist/config/env.js';
 import { connectDatabase, disconnectDatabase } from '../dist/db/mongoose.js';
 import { AuditLog } from '../dist/models/audit-log.js';
+import { Category } from '../dist/models/category.js';
 import { Membership } from '../dist/models/membership.js';
 import { Payment } from '../dist/models/payment.js';
 import { Project } from '../dist/models/project.js';
@@ -37,6 +38,7 @@ const models = [
   Workspace,
   Membership,
   Stage,
+  Category,
   Prospect,
   ProjectStatus,
   Project,
@@ -89,6 +91,7 @@ describe('laporan dashboard', () => {
       Workspace,
       Membership,
       Stage,
+      Category,
       Prospect,
       ProjectStatus,
       Project,
@@ -130,7 +133,9 @@ describe('laporan dashboard', () => {
       collectionRate: null,
     });
     assert.equal(report.pipeline.stages.length, stages.length);
+    assert.deepEqual(report.pipeline.byCategory, []);
     assert.equal(report.projects.byStatus.length, statuses.length);
+    assert.deepEqual(report.projects.byBusinessCategory, []);
     assert.equal(report.revenue.monthlyTrend.length, 12);
     assert.deepEqual(report.revenue.byMethod, []);
     assert.deepEqual(report.activity.recent, []);
@@ -219,6 +224,8 @@ describe('laporan dashboard', () => {
     assert.deepEqual(report.pipeline.conversion, {
       wonProspectsCount: 1,
       convertedProjectsCount: 1,
+      unconvertedWonCount: 0,
+      wonStageId: wonStage.id,
     });
     assert.deepEqual(report.projects.byPaymentStatus, {
       unpaid: 0,
@@ -226,6 +233,20 @@ describe('laporan dashboard', () => {
       paid: 1,
       n_a: 1,
     });
+    assert.equal(report.pipeline.byCategory.length, 1);
+    assert.deepEqual(
+      [report.pipeline.byCategory[0].name, report.pipeline.byCategory[0].count, report.pipeline.byCategory[0].totalValue],
+      ['General', 3, 35_000_000],
+    );
+    assert.equal(report.projects.byBusinessCategory.length, 1);
+    assert.deepEqual(
+      [
+        report.projects.byBusinessCategory[0].name,
+        report.projects.byBusinessCategory[0].count,
+        report.projects.byBusinessCategory[0].totalValue,
+      ],
+      ['General', 3, 30_000_000],
+    );
     assert.deepEqual(report.revenue.byMethod, [
       { method: 'qris', count: 1, totalAmount: 10_000_000 },
       { method: 'bank_transfer', count: 1, totalAmount: 5_000_000 },

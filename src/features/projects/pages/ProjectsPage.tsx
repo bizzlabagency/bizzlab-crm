@@ -9,6 +9,8 @@ import { Modal } from '@/components/ui/Modal';
 import { toast } from '@/components/ui/toast-store';
 import { getErrorMessage } from '@/features/auth/error-message';
 import { currentUserQuery } from '@/features/auth/queries';
+import { categoriesQuery } from '@/features/categories/api';
+import { downloadWorkspaceCsv } from '@/features/exports/download';
 import { formatRupiah } from '@/features/prospects/format';
 import {
   PROJECT_CATEGORY_LABEL,
@@ -41,6 +43,7 @@ function Projects() {
   const filters = {
     q: params.get('q') ?? '',
     statusId: params.get('statusId') ?? '',
+    categoryId: params.get('categoryId') ?? '',
     category: params.get('category') ?? '',
     ownerId: params.get('ownerId') ?? '',
     sort: params.get('sort') ?? 'updated',
@@ -62,8 +65,10 @@ function Projects() {
   };
   const [editing, setEditing] = useState<Editing>(null);
   const [removing, setRemoving] = useState<Project | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const statuses = useQuery(projectStatusesQuery(active.id));
+  const categories = useQuery(categoriesQuery(active.id, 'project'));
   const members = useQuery(membersQuery(active.id));
   const list = useQuery(projectsQuery(active.id, filters));
   const refresh = () => client.invalidateQueries({ queryKey: projectsKey(active.id) });
@@ -103,13 +108,31 @@ function Projects() {
     setEditing(next);
   };
   const statusName = (id: string) => statuses.data?.find((s) => s.id === id)?.name ?? '—';
+  const categoryName = (id: string | null) =>
+    (id && categories.data?.find((c) => c.id === id)?.name) || '—';
   const pages = Math.max(1, Math.ceil((list.data?.total ?? 0) / (list.data?.limit ?? 20)));
-  const error = list.error ?? statuses.error;
+  const error = list.error ?? statuses.error ?? categories.error;
   const filtered =
     filters.q !== '' ||
     filters.statusId !== '' ||
+    filters.categoryId !== '' ||
     filters.category !== '' ||
     filters.ownerId !== '';
+
+  const exportCsv = async () => {
+    setExporting(true);
+    const q = new URLSearchParams({ sort: filters.sort });
+    if (filters.q) q.set('q', filters.q);
+    if (filters.statusId) q.set('statusId', filters.statusId);
+    if (filters.categoryId) q.set('categoryId', filters.categoryId);
+    if (filters.category) q.set('category', filters.category);
+    if (filters.ownerId) q.set('ownerId', filters.ownerId);
+    await downloadWorkspaceCsv(
+      `/workspaces/${active.id}/exports/projects?${q}`,
+      'bizzlab-projects.csv',
+    );
+    setExporting(false);
+  };
 
   return (
     <>
@@ -117,10 +140,18 @@ function Projects() {
         <h1 className="text-2xl font-semibold tracking-tight">Proyek</h1>
         <div className="flex items-center gap-3">
           {active.role !== 'member' && (
-            <Link to="/project-statuses" className="text-sm font-medium text-primary underline">
-              Kelola status
-            </Link>
+            <>
+              <Link to="/project-statuses" className="text-sm font-medium text-primary underline">
+                Kelola status
+              </Link>
+              <Link to="/categories?scope=project" className="text-sm font-medium text-primary underline">
+                Kelola kategori
+              </Link>
+            </>
           )}
+          <Button variant="secondary" isLoading={exporting} onClick={() => void exportCsv()}>
+            Export CSV
+          </Button>
           <Button disabled={!statuses.data?.length} onClick={() => open('new')}>
             Tambah proyek
           </Button>
@@ -161,11 +192,24 @@ function Projects() {
         </select>
         <select
           aria-label="Filter kategori"
+          value={filters.categoryId}
+          onChange={(e) => setFilters((f) => ({ ...f, categoryId: e.target.value, page: 1 }))}
+          className="h-11 rounded-lg border border-border bg-surface px-3 text-sm"
+        >
+          <option value="">Semua kategori</option>
+          {categories.data?.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter tipe kontrak"
           value={filters.category}
           onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value, page: 1 }))}
           className="h-11 rounded-lg border border-border bg-surface px-3 text-sm"
         >
-          <option value="">Semua kategori</option>
+          <option value="">Semua tipe kontrak</option>
           {Object.entries(PROJECT_CATEGORY_LABEL).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
@@ -243,7 +287,17 @@ function Projects() {
             ),
           },
           { header: 'Status', cell: (p) => statusName(p.statusId) },
-          { header: 'Kategori', cell: (p) => PROJECT_CATEGORY_LABEL[p.category] },
+          {
+            header: 'Kategori',
+            cell: (p) => (
+              <div>
+                <span className="block">{categoryName(p.categoryId)}</span>
+                <span className="block text-xs text-muted">
+                  {PROJECT_CATEGORY_LABEL[p.category]}
+                </span>
+              </div>
+            ),
+          },
           { header: 'Nilai', align: 'right', cell: (p) => formatRupiah(p.value) },
           {
             header: 'Aksi',
@@ -300,12 +354,13 @@ function Projects() {
         title={current ? 'Ubah proyek' : 'Tambah proyek'}
         onClose={() => setEditing(null)}
       >
-        {editing !== null && user && statuses.data && (
+        {editing !== null && user && statuses.data && categories.data && (
           <ProjectForm
             key={current?.id ?? 'new'}
             workspaceId={active.id}
             userId={user.id}
             statuses={statuses.data}
+            categories={categories.data}
             project={current}
             isSaving={save.isPending}
             error={save.error ? getErrorMessage(save.error) : null}

@@ -4,10 +4,11 @@ export const PROJECT_CATEGORIES = ['regular', 'pro_bono'] as const;
 export type ProjectCategory = (typeof PROJECT_CATEGORIES)[number];
 
 // Setiap penulisan WAJIB berada dalam transaksi yang memanggil
-// lockWorkspace(), supaya tidak bentrok dengan perubahan status atau konversi ganda.
+// lockWorkspace(), supaya tidak bentrok dengan perubahan status, kategori, atau konversi ganda.
 export interface ProjectFields {
   workspaceId: Types.ObjectId;
   statusId: Types.ObjectId;
+  categoryId: Types.ObjectId | null;
   prospectId: Types.ObjectId | null;
   name: string;
   company: string;
@@ -30,6 +31,7 @@ const projectSchema = new mongoose.Schema<ProjectFields>(
   {
     workspaceId: { type: ObjectId, ref: 'Workspace', required: true },
     statusId: { type: ObjectId, ref: 'ProjectStatus', required: true },
+    categoryId: { type: ObjectId, ref: 'Category', default: null },
     prospectId: { type: ObjectId, ref: 'Prospect', default: null },
     name: { type: String, required: true, trim: true, maxlength: 150 },
     company: text(150),
@@ -58,6 +60,7 @@ projectSchema.pre('validate', function () {
 
 projectSchema.index({ workspaceId: 1, deletedAt: 1, updatedAt: -1 });
 projectSchema.index({ workspaceId: 1, statusId: 1 });
+projectSchema.index({ workspaceId: 1, categoryId: 1 });
 projectSchema.index({ workspaceId: 1, ownerId: 1 });
 projectSchema.index({ workspaceId: 1, category: 1 });
 // Satu prospek maksimal hanya bisa dikonversi menjadi satu proyek selamanya

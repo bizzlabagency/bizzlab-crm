@@ -1,10 +1,11 @@
 import mongoose, { type Types } from 'mongoose';
 
 // Setiap penulisan WAJIB berada dalam transaksi yang memanggil
-// lockWorkspace(), supaya tidak bentrok dengan penghapusan stage.
+// lockWorkspace(), supaya tidak bentrok dengan penghapusan stage atau kategori.
 export interface ProspectFields {
   workspaceId: Types.ObjectId;
   stageId: Types.ObjectId;
+  categoryId: Types.ObjectId | null;
   name: string;
   company: string;
   email: string;
@@ -27,6 +28,7 @@ const prospectSchema = new mongoose.Schema<ProspectFields>(
   {
     workspaceId: { type: ObjectId, ref: 'Workspace', required: true },
     stageId: { type: ObjectId, ref: 'Stage', required: true },
+    categoryId: { type: ObjectId, ref: 'Category', default: null },
     name: { type: String, required: true, trim: true, maxlength: 150 },
     company: text(150),
     email: text(254),
@@ -49,6 +51,7 @@ const prospectSchema = new mongoose.Schema<ProspectFields>(
 
 prospectSchema.index({ workspaceId: 1, deletedAt: 1, updatedAt: -1 });
 prospectSchema.index({ workspaceId: 1, stageId: 1 });
+prospectSchema.index({ workspaceId: 1, categoryId: 1 });
 prospectSchema.index({ workspaceId: 1, ownerId: 1 });
 
 export const Prospect = mongoose.model<ProspectFields>(

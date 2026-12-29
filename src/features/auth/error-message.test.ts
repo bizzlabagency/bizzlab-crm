@@ -17,4 +17,15 @@ describe('pesan error', () => {
     expect(getErrorMessage(new ApiError({ kind: 'network', message: 'x' })))
       .toBe('Tidak dapat terhubung ke server.');
   });
+
+  it('memetakan error domain proyek, pembayaran, dan kategori (Phase 6-10)', () => {
+    expect(getErrorMessage(new ApiError({ kind: 'http', status: 409, code: 'PROSPECT_ALREADY_CONVERTED', message: 'x' })))
+      .toContain('sudah pernah dikonversi');
+    expect(getErrorMessage(new ApiError({ kind: 'http', status: 409, code: 'PAYMENT_EXCEEDS_PROJECT_VALUE', message: 'x' })))
+      .toContain('melebihi sisa tagihan');
+    expect(getErrorMessage(new ApiError({ kind: 'http', status: 409, code: 'PROJECT_HAS_PAYMENTS_PRO_BONO', message: 'x' })))
+      .toContain('tidak dapat diubah menjadi Pro Bono');
+    expect(getErrorMessage(new ApiError({ kind: 'http', status: 409, code: 'CATEGORY_IN_USE', message: 'x' })))
+      .toContain('Kategori masih dipakai');
+  });
 });

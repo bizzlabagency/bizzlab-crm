@@ -7,6 +7,7 @@ import { Modal } from '@/components/ui/Modal';
 import { toast } from '@/components/ui/toast-store';
 import { getErrorMessage } from '@/features/auth/error-message';
 import { currentUserQuery } from '@/features/auth/queries';
+import { categoriesQuery } from '@/features/categories/api';
 import { InteractionSection } from '@/features/interactions/InteractionSection';
 import { notificationsKey } from '@/features/notifications/api';
 import {
@@ -50,6 +51,8 @@ function Detail({ prospectId }: { prospectId: string }) {
   const { data: user } = useQuery(currentUserQuery);
   const detail = useQuery(prospectQuery(active.id, prospectId));
   const stages = useQuery(stagesQuery(active.id));
+  const prospectCategories = useQuery(categoriesQuery(active.id, 'prospect'));
+  const projectCategories = useQuery(categoriesQuery(active.id, 'project'));
   const projectStatuses = useQuery(projectStatusesQuery(active.id));
   const linkedProject = useQuery(projectByProspectQuery(active.id, prospectId));
   const members = useQuery(membersQuery(active.id));
@@ -145,6 +148,9 @@ function Detail({ prospectId }: { prospectId: string }) {
   }
 
   const currentStage = stages.data?.find((s) => s.id === p.stageId);
+  const currentCategory = p.categoryId
+    ? prospectCategories.data?.find((c) => c.id === p.categoryId)
+    : undefined;
   const isWon = currentStage?.type === 'won';
   const owner = p.ownerId
     ? members.data
@@ -156,6 +162,7 @@ function Detail({ prospectId }: { prospectId: string }) {
     ['Email', p.email || '—'],
     ['Telepon', p.phone || '—'],
     ['Tahap', currentStage?.name ?? '—'],
+    ['Kategori', currentCategory?.name ?? '—'],
     ['Nilai', formatRupiah(p.value)],
     ['Penanggung jawab', owner],
     ['Follow-up', formatDateTime(p.nextFollowUpAt)],
@@ -221,11 +228,12 @@ function Detail({ prospectId }: { prospectId: string }) {
       <ActivityList workspaceId={active.id} prospectId={p.id} />
 
       <Modal wide open={editing !== null} title="Ubah prospek" onClose={() => setEditing(null)}>
-        {editing && user && stages.data && (
+        {editing && user && stages.data && prospectCategories.data && (
           <ProspectForm
             workspaceId={active.id}
             userId={user.id}
             stages={stages.data}
+            categories={prospectCategories.data}
             prospect={editing}
             isSaving={save.isPending}
             error={save.error ? getErrorMessage(save.error) : null}
@@ -235,13 +243,15 @@ function Detail({ prospectId }: { prospectId: string }) {
         )}
       </Modal>
 
-      {user && projectStatuses.data && (
+      {user && projectStatuses.data && projectCategories.data && (
         <ConvertProspectModal
           open={converting}
           workspaceId={active.id}
           userId={user.id}
           prospect={p}
+          prospectCategoryName={currentCategory?.name}
           statuses={projectStatuses.data}
+          categories={projectCategories.data}
           isSaving={convert.isPending}
           error={convert.error ? getErrorMessage(convert.error) : null}
           onSubmit={(input) => convert.mutate(input)}

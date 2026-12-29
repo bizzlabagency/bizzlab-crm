@@ -10,6 +10,7 @@ const ACTION: Record<string, string> = {
   'prospect.updated': 'mengubah prospek',
   'prospect.converted': 'mengonversi prospek menjadi proyek',
   'prospect.stage_removed': 'menghapus tahap, prospek dipindahkan',
+  'prospect.category_removed': 'menghapus kategori, prospek dipindahkan',
 };
 const FIELD: Record<string, string> = {
   name: 'Nama',
@@ -17,6 +18,7 @@ const FIELD: Record<string, string> = {
   email: 'Email',
   phone: 'Telepon',
   stageId: 'Tahap',
+  categoryId: 'Kategori',
   value: 'Nilai',
   currency: 'Mata uang',
   ownerId: 'Penanggung jawab',

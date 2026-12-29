@@ -9,6 +9,7 @@ const fields = {
   company: z.string().trim().max(150),
   description: z.string().trim().max(2000),
   statusId: id,
+  categoryId: id,
   category: z.enum(PROJECT_CATEGORIES),
   value: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
   ownerId: id.nullable(),
@@ -46,6 +47,7 @@ export type ConvertProspectBody = z.infer<typeof convertProspectBody>;
 export const listProjectsQuery = z.strictObject({
   q: z.string().trim().max(100).optional(),
   statusId: id.optional(),
+  categoryId: id.optional(),
   category: z.enum(PROJECT_CATEGORIES).optional(),
   ownerId: id.optional(),
   prospectId: id.optional(),

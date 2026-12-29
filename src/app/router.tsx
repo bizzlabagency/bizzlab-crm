@@ -1,20 +1,7 @@
 import { createBrowserRouter } from 'react-router';
 
 import { NotFoundPage, RouteErrorPage } from '@/app/pages/ErrorPages';
-import { HomePage } from '@/app/pages/HomePage';
 import { GuestOnly, RequireAuth } from '@/features/auth/guards';
-import { LoginPage } from '@/features/auth/pages/LoginPage';
-import { RegisterPage } from '@/features/auth/pages/RegisterPage';
-import { NotificationsPage } from '@/features/notifications/pages/NotificationsPage';
-import { PaymentsPage } from '@/features/payments/pages/PaymentsPage';
-import { ProjectDetailPage } from '@/features/projects/pages/ProjectDetailPage';
-import { ProjectsPage } from '@/features/projects/pages/ProjectsPage';
-import { ProjectStatusesPage } from '@/features/projects/pages/ProjectStatusesPage';
-import { PipelinePage } from '@/features/prospects/pages/PipelinePage';
-import { ProspectDetailPage } from '@/features/prospects/pages/ProspectDetailPage';
-import { ProspectsPage } from '@/features/prospects/pages/ProspectsPage';
-import { AcceptInvitePage } from '@/features/workspace/pages/AcceptInvitePage';
-import { MembersPage } from '@/features/workspace/pages/MembersPage';
 import { WorkspaceGate } from '@/features/workspace/WorkspaceGate';
 import { AppLayout } from '@/layouts/AppLayout';
 import { AuthLayout } from '@/layouts/AuthLayout';
@@ -32,31 +19,140 @@ export const router = createBrowserRouter([
               {
                 Component: AppLayout,
                 children: [
-                  { path: '/', Component: HomePage },
-                  { path: '/members', Component: MembersPage },
-                  { path: '/prospects', Component: ProspectsPage },
-                  { path: '/prospects/:prospectId', Component: ProspectDetailPage },
-                  { path: '/pipeline', Component: PipelinePage },
-                  { path: '/projects', Component: ProjectsPage },
-                  { path: '/projects/:projectId', Component: ProjectDetailPage },
-                  { path: '/project-statuses', Component: ProjectStatusesPage },
-                  { path: '/payments', Component: PaymentsPage },
-                  { path: '/notifications', Component: NotificationsPage },
+                  {
+                    path: '/',
+                    lazy: async () => ({
+                      Component: (await import('@/app/pages/HomePage')).HomePage,
+                    }),
+                  },
+                  {
+                    path: '/members',
+                    lazy: async () => ({
+                      Component: (await import('@/features/workspace/pages/MembersPage'))
+                        .MembersPage,
+                    }),
+                  },
+                  {
+                    path: '/settings',
+                    lazy: async () => ({
+                      Component: (await import('@/features/workspace/pages/SettingsPage'))
+                        .SettingsPage,
+                    }),
+                  },
+                  {
+                    path: '/prospects',
+                    lazy: async () => ({
+                      Component: (await import('@/features/prospects/pages/ProspectsPage'))
+                        .ProspectsPage,
+                    }),
+                  },
+                  {
+                    path: '/prospects/:prospectId',
+                    lazy: async () => ({
+                      Component: (
+                        await import('@/features/prospects/pages/ProspectDetailPage')
+                      ).ProspectDetailPage,
+                    }),
+                  },
+                  {
+                    path: '/pipeline',
+                    lazy: async () => ({
+                      Component: (await import('@/features/prospects/pages/PipelinePage'))
+                        .PipelinePage,
+                    }),
+                  },
+                  {
+                    path: '/categories',
+                    lazy: async () => ({
+                      Component: (await import('@/features/categories/pages/CategoriesPage'))
+                        .CategoriesPage,
+                    }),
+                  },
+                  {
+                    path: '/projects',
+                    lazy: async () => ({
+                      Component: (await import('@/features/projects/pages/ProjectsPage'))
+                        .ProjectsPage,
+                    }),
+                  },
+                  {
+                    path: '/projects/:projectId',
+                    lazy: async () => ({
+                      Component: (await import('@/features/projects/pages/ProjectDetailPage'))
+                        .ProjectDetailPage,
+                    }),
+                  },
+                  {
+                    path: '/projects/:projectId/billing',
+                    lazy: async () => ({
+                      Component: (
+                        await import('@/features/payments/pages/ProjectBillingPrintPage')
+                      ).ProjectBillingPrintPage,
+                    }),
+                  },
+                  {
+                    path: '/projects/:projectId/payments/:paymentId/receipt',
+                    lazy: async () => ({
+                      Component: (
+                        await import('@/features/payments/pages/PaymentReceiptPrintPage')
+                      ).PaymentReceiptPrintPage,
+                    }),
+                  },
+                  {
+                    path: '/project-statuses',
+                    lazy: async () => ({
+                      Component: (
+                        await import('@/features/projects/pages/ProjectStatusesPage')
+                      ).ProjectStatusesPage,
+                    }),
+                  },
+                  {
+                    path: '/payments',
+                    lazy: async () => ({
+                      Component: (await import('@/features/payments/pages/PaymentsPage'))
+                        .PaymentsPage,
+                    }),
+                  },
+                  {
+                    path: '/notifications',
+                    lazy: async () => ({
+                      Component: (
+                        await import('@/features/notifications/pages/NotificationsPage')
+                      ).NotificationsPage,
+                    }),
+                  },
                 ],
               },
             ],
           },
         ],
       },
-      { path: '/invite', Component: AcceptInvitePage },
+      {
+        path: '/invite',
+        lazy: async () => ({
+          Component: (await import('@/features/workspace/pages/AcceptInvitePage'))
+            .AcceptInvitePage,
+        }),
+      },
       {
         Component: GuestOnly,
         children: [
           {
             Component: AuthLayout,
             children: [
-              { path: '/login', Component: LoginPage },
-              { path: '/register', Component: RegisterPage },
+              {
+                path: '/login',
+                lazy: async () => ({
+                  Component: (await import('@/features/auth/pages/LoginPage')).LoginPage,
+                }),
+              },
+              {
+                path: '/register',
+                lazy: async () => ({
+                  Component: (await import('@/features/auth/pages/RegisterPage'))
+                    .RegisterPage,
+                }),
+              },
             ],
           },
         ],

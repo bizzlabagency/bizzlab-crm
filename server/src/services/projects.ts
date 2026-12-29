@@ -1,5 +1,6 @@
 import mongoose, { type ClientSession, type Types } from 'mongoose';
 
+import { Category } from '../models/category.js';
 import { Membership, type Role } from '../models/membership.js';
 import { Project, type ProjectFields } from '../models/project.js';
 import { ProjectStatus } from '../models/project-status.js';
@@ -13,6 +14,7 @@ import type {
 } from '../schemas/project.js';
 import { AppError } from '../utils/app-error.js';
 import { diffChanges, recordAudit } from './audit.js';
+import { resolveDefaultCategoryId } from './categories.js';
 import { notifyUser } from './notifications.js';
 import { sumActiveProjectPayments } from './payments.js';
 import { lockWorkspace } from './workspace-lock.js';
@@ -22,6 +24,7 @@ const AUDIT_FIELDS = [
   'company',
   'description',
   'statusId',
+  'categoryId',
   'category',
   'value',
   'currency',
@@ -52,6 +55,7 @@ const toPublicProject = (p: ProjectRecord) => ({
   company: p.company,
   description: p.description,
   statusId: p.statusId.toString(),
+  categoryId: p.categoryId?.toString() ?? null,
   category: p.category,
   value: p.value,
   currency: p.currency,
@@ -114,11 +118,25 @@ async function mutate<T>(
 // Referensi dari client harus milik workspace yang sama.
 async function assertReferences(
   workspaceId: string,
-  { statusId, ownerId }: { statusId?: string | undefined; ownerId?: string | null | undefined },
+  {
+    statusId,
+    categoryId,
+    ownerId,
+  }: {
+    statusId?: string | undefined;
+    categoryId?: string | undefined;
+    ownerId?: string | null | undefined;
+  },
   session: ClientSession,
 ): Promise<void> {
   if (statusId && !(await ProjectStatus.exists({ _id: statusId, workspaceId }).session(session))) {
     throw new AppError(400, 'INVALID_PROJECT_STATUS', 'Status proyek tidak valid');
+  }
+  if (
+    categoryId &&
+    !(await Category.exists({ _id: categoryId, workspaceId, scope: 'project' }).session(session))
+  ) {
+    throw new AppError(400, 'INVALID_CATEGORY', 'Kategori proyek tidak valid');
   }
   if (ownerId && !(await Membership.exists({ workspaceId, userId: ownerId }).session(session))) {
     throw new AppError(400, 'INVALID_OWNER', 'Penanggung jawab harus anggota workspace');
@@ -141,7 +159,7 @@ async function resolveDefaultStatusId(
 }
 
 export async function listProjects(workspaceId: string, query: ListProjectsQuery) {
-  const { q, statusId, category, ownerId, prospectId, sort, page, limit } = query;
+  const { q, statusId, categoryId, category, ownerId, prospectId, sort, page, limit } = query;
   const match = q
     ? mongoose.trusted({ $regex: escapeRegex(q), $options: 'i' })
     : undefined;
@@ -150,6 +168,7 @@ export async function listProjects(workspaceId: string, query: ListProjectsQuery
     workspaceId,
     deletedAt: null,
     ...(statusId && { statusId }),
+    ...(categoryId && { categoryId }),
     ...(category && { category }),
     ...(ownerId && { ownerId }),
     ...(prospectId && { prospectId }),
@@ -206,6 +225,8 @@ export function createProject(input: Actor & { data: CreateProjectBody }) {
     }
 
     const statusId = data.statusId ?? (await resolveDefaultStatusId(workspaceId, session));
+    const categoryId =
+      data.categoryId ?? (await resolveDefaultCategoryId(workspaceId, 'project', session));
     const id = new mongoose.Types.ObjectId();
 
     await Project.create(
@@ -215,6 +236,7 @@ export function createProject(input: Actor & { data: CreateProjectBody }) {
           _id: id,
           workspaceId,
           statusId,
+          categoryId,
           prospectId: null,
           category,
           value,
@@ -318,6 +340,37 @@ export function convertProspectToProject(
     const value = category === 'pro_bono' ? 0 : (data.value ?? prospect.value);
     const statusId = data.statusId ?? (await resolveDefaultStatusId(workspaceId, session));
 
+    let categoryId: Types.ObjectId | string;
+    if (data.categoryId) {
+      categoryId = data.categoryId;
+    } else {
+      let matchedProjectCategoryId: Types.ObjectId | null = null;
+      if (prospect.categoryId) {
+        const prospectCat = await Category.findOne({
+          _id: prospect.categoryId,
+          workspaceId,
+          scope: 'prospect',
+        })
+          .select('nameKey')
+          .session(session)
+          .lean();
+        if (prospectCat) {
+          const sameNameProjectCat = await Category.findOne({
+            workspaceId,
+            scope: 'project',
+            nameKey: prospectCat.nameKey,
+          })
+            .select('_id')
+            .session(session)
+            .lean();
+          if (sameNameProjectCat) matchedProjectCategoryId = sameNameProjectCat._id;
+        }
+      }
+      categoryId =
+        matchedProjectCategoryId ??
+        (await resolveDefaultCategoryId(workspaceId, 'project', session));
+    }
+
     let ownerId: Types.ObjectId | string | null;
     if (data.ownerId !== undefined) {
       ownerId = data.ownerId;
@@ -339,6 +392,7 @@ export function convertProspectToProject(
             _id: id,
             workspaceId,
             statusId,
+            categoryId,
             prospectId: prospect._id,
             name: data.name ?? prospect.name,
             company: data.company ?? prospect.company,
@@ -440,6 +494,7 @@ export function updateProject(
       workspaceId,
       {
         statusId: data.statusId,
+        categoryId: data.categoryId,
         ownerId: data.ownerId === before.ownerId?.toString() ? null : data.ownerId,
       },
       session,
@@ -486,13 +541,22 @@ export function updateProject(
     const changes = diffChanges(before, { ...before, ...patch } as ProjectRecord, AUDIT_FIELDS);
     if (Object.keys(changes).length === 0) return toPublicProject(before);
 
-    // Simpan nama status saat ini agar riwayat tidak berubah setelah rename.
-    let metadata = {};
+    // Simpan nama status & kategori saat ini agar riwayat tidak berubah setelah rename.
+    const metadata: Record<string, unknown> = {};
     if (changes.statusId) {
       const statuses = await ProjectStatus.find({ workspaceId }).session(session).lean();
       const nameOf = (id: unknown) => statuses.find((s) => String(s._id) === String(id))?.name;
-      metadata = {
-        statusNames: { before: nameOf(before.statusId), after: nameOf(patch.statusId) },
+      metadata.statusNames = { before: nameOf(before.statusId), after: nameOf(patch.statusId) };
+    }
+    if (changes.categoryId) {
+      const categories = await Category.find({ workspaceId, scope: 'project' })
+        .session(session)
+        .lean();
+      const nameOf = (id: unknown) =>
+        categories.find((c) => String(c._id) === String(id))?.name;
+      metadata.categoryNames = {
+        before: nameOf(before.categoryId),
+        after: nameOf(patch.categoryId),
       };
     }
 

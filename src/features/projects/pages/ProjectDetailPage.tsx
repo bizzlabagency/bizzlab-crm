@@ -7,6 +7,8 @@ import { Modal } from '@/components/ui/Modal';
 import { toast } from '@/components/ui/toast-store';
 import { getErrorMessage } from '@/features/auth/error-message';
 import { currentUserQuery } from '@/features/auth/queries';
+import { categoriesQuery } from '@/features/categories/api';
+import { InteractionSection } from '@/features/interactions/InteractionSection';
 import { paymentsKey } from '@/features/payments/api';
 import { ProjectPaymentsSection } from '@/features/payments/ProjectPaymentsSection';
 import { formatDateTime, formatRupiah } from '@/features/prospects/format';
@@ -43,6 +45,7 @@ function Detail({ projectId }: { projectId: string }) {
   const { data: user } = useQuery(currentUserQuery);
   const detail = useQuery(projectQuery(active.id, projectId));
   const statuses = useQuery(projectStatusesQuery(active.id));
+  const categories = useQuery(categoriesQuery(active.id, 'project'));
   const members = useQuery(membersQuery(active.id));
   // Salinan saat form dibuka, supaya version yang dikirim sesuai isian.
   const [editing, setEditing] = useState<Project | null>(null);
@@ -124,7 +127,8 @@ function Detail({ projectId }: { projectId: string }) {
   const fields = [
     ['Perusahaan / Klien', p.company || '—'],
     ['Status', statuses.data?.find((s) => s.id === p.statusId)?.name ?? '—'],
-    ['Kategori', PROJECT_CATEGORY_LABEL[p.category]],
+    ['Kategori', (p.categoryId && categories.data?.find((c) => c.id === p.categoryId)?.name) || '—'],
+    ['Tipe kontrak', PROJECT_CATEGORY_LABEL[p.category]],
     ['Nilai', formatRupiah(p.value)],
     ['Penanggung jawab', owner],
     ['Dibuat', formatDateTime(p.createdAt)],
@@ -181,15 +185,18 @@ function Detail({ projectId }: { projectId: string }) {
 
       <ProjectPaymentsSection projectId={p.id} />
 
+      <InteractionSection entityType="project" entityId={p.id} />
+
       <ProjectActivityList workspaceId={active.id} projectId={p.id} />
 
       <Modal wide open={editing !== null} title="Ubah proyek" onClose={() => setEditing(null)}>
-        {editing && user && statuses.data && (
+        {editing && user && statuses.data && categories.data && (
           <ProjectForm
             key={editing.id}
             workspaceId={active.id}
             userId={user.id}
             statuses={statuses.data}
+            categories={categories.data}
             project={editing}
             isSaving={save.isPending}
             error={save.error ? getErrorMessage(save.error) : null}

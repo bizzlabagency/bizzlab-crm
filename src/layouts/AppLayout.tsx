@@ -73,8 +73,8 @@ export function AppLayout() {
   }, []);
 
   return (
-    <div className="min-h-dvh lg:pl-64">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 space-y-6 border-r border-border bg-surface p-4 lg:block">
+    <div className="min-h-dvh lg:pl-64 print:pl-0">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 space-y-6 border-r border-border bg-surface p-4 lg:block print:hidden">
         <Brand />
         <NavList notifBadge={notifBadge} />
       </aside>
@@ -93,7 +93,7 @@ export function AppLayout() {
         <NavList notifBadge={notifBadge} onNavigate={closeDrawer} />
       </dialog>
 
-      <header className="sticky top-0 flex h-16 items-center gap-3 border-b border-border bg-surface px-4 sm:px-6">
+      <header className="sticky top-0 flex h-16 items-center gap-3 border-b border-border bg-surface px-4 sm:px-6 print:hidden">
         <button
           type="button"
           aria-label="Buka menu"
@@ -108,7 +108,7 @@ export function AppLayout() {
         <LogoutButton />
       </header>
 
-      <main className="mx-auto max-w-6xl p-4 sm:p-6">
+      <main className="mx-auto max-w-6xl p-4 sm:p-6 print:max-w-none print:p-0">
         <Outlet />
       </main>
     </div>

@@ -8,6 +8,7 @@ const fields = {
   email: z.union([z.literal(''), z.string().trim().toLowerCase().max(254).pipe(z.email())]),
   phone: z.string().trim().max(30).regex(/^[0-9+()\-. ]*$/, 'Nomor telepon tidak valid'),
   stageId: id,
+  categoryId: id,
   value: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
   ownerId: id.nullable(),
   nextFollowUpAt: z.iso
@@ -29,6 +30,7 @@ export type UpdateProspectBody = z.infer<typeof updateProspectBody>;
 export const listProspectsQuery = z.strictObject({
   q: z.string().trim().max(100).optional(),
   stageId: id.optional(),
+  categoryId: id.optional(),
   ownerId: id.optional(),
   sort: z.enum(['updated', 'name', 'value', 'followup']).default('updated'),
   page: z.coerce.number().int().min(1).max(10_000).default(1),

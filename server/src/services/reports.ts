@@ -1,6 +1,7 @@
 import mongoose, { type Types } from 'mongoose';
 
 import { AuditLog, type AuditLogFields } from '../models/audit-log.js';
+import { Category, type CategoryFields } from '../models/category.js';
 import { Payment, type PaymentFields, type PaymentMethod } from '../models/payment.js';
 import { Project, type ProjectFields } from '../models/project.js';
 import { ProjectStatus, type ProjectStatusFields } from '../models/project-status.js';
@@ -11,13 +12,18 @@ import type { DashboardReportQuery, ReportRange } from '../schemas/report.js';
 import { computePaymentSummary } from './payments.js';
 
 type StageRow = Pick<StageFields, 'name' | 'type' | 'position'> & { _id: Types.ObjectId };
-type ProspectRow = Pick<ProspectFields, 'name' | 'stageId' | 'value'> & { _id: Types.ObjectId };
+type CategoryRow = Pick<CategoryFields, 'scope' | 'name' | 'position'> & {
+  _id: Types.ObjectId;
+};
+type ProspectRow = Pick<ProspectFields, 'name' | 'stageId' | 'categoryId' | 'value'> & {
+  _id: Types.ObjectId;
+};
 type ProjectStatusRow = Pick<ProjectStatusFields, 'name' | 'type' | 'position'> & {
   _id: Types.ObjectId;
 };
 type ProjectRow = Pick<
   ProjectFields,
-  'name' | 'statusId' | 'category' | 'value' | 'prospectId'
+  'name' | 'statusId' | 'categoryId' | 'category' | 'value' | 'prospectId'
 > & { _id: Types.ObjectId };
 type PaymentRow = Pick<PaymentFields, 'projectId' | 'amount' | 'paidAt' | 'method'> & {
   _id: Types.ObjectId;
@@ -78,33 +84,76 @@ export async function getDashboardReport(
     ...(since ? { createdAt: mongoose.trusted({ $gte: since }) } : {}),
   };
 
-  const [stages, prospects, projectStatuses, projects, allActivePayments, auditLogs] =
-    await Promise.all([
-      Stage.find({ workspaceId })
-        .sort({ position: 1 })
-        .select('_id name type position')
-        .lean<StageRow[]>(),
-      Prospect.find({ workspaceId, deletedAt: null })
-        .select('_id name stageId value')
-        .lean<ProspectRow[]>(),
-      ProjectStatus.find({ workspaceId })
-        .sort({ position: 1 })
-        .select('_id name type position')
-        .lean<ProjectStatusRow[]>(),
-      Project.find({ workspaceId, deletedAt: null })
-        .select('_id name statusId category value prospectId')
-        .lean<ProjectRow[]>(),
-      Payment.find({ workspaceId, deletedAt: null })
-        .select('_id projectId amount paidAt method')
-        .lean<PaymentRow[]>(),
-      AuditLog.find(auditFilter)
-        .sort({ createdAt: -1, _id: -1 })
-        .lean<AuditRow[]>(),
-    ]);
+  const [
+    stages,
+    categories,
+    prospects,
+    projectStatuses,
+    projects,
+    convertedProjects,
+    allActivePayments,
+    auditLogs,
+  ] = await Promise.all([
+    Stage.find({ workspaceId })
+      .sort({ position: 1 })
+      .select('_id name type position')
+      .lean<StageRow[]>(),
+    Category.find({ workspaceId })
+      .sort({ scope: 1, position: 1 })
+      .select('_id scope name position')
+      .lean<CategoryRow[]>(),
+    Prospect.find({ workspaceId, deletedAt: null })
+      .select('_id name stageId categoryId value')
+      .lean<ProspectRow[]>(),
+    ProjectStatus.find({ workspaceId })
+      .sort({ position: 1 })
+      .select('_id name type position')
+      .lean<ProjectStatusRow[]>(),
+    Project.find({ workspaceId, deletedAt: null })
+      .select('_id name statusId categoryId category value prospectId')
+      .lean<ProjectRow[]>(),
+    Project.find({ workspaceId, prospectId: mongoose.trusted({ $ne: null }) })
+      .select('prospectId')
+      .lean<Array<{ prospectId: Types.ObjectId | null }>>(),
+    Payment.find({ workspaceId, deletedAt: null })
+      .select('_id projectId amount paidAt method')
+      .lean<PaymentRow[]>(),
+    AuditLog.find(auditFilter)
+      .sort({ createdAt: -1, _id: -1 })
+      .lean<AuditRow[]>(),
+  ]);
 
   // 1. Sales Pipeline Reporting
   const stageById = new Map(stages.map((s) => [s._id.toString(), s]));
   const prospectById = new Map(prospects.map((p) => [p._id.toString(), p]));
+  const prospectCategoryMap = new Map(
+    categories
+      .filter((c) => c.scope === 'prospect')
+      .map((c) => [
+        c._id.toString(),
+        {
+          categoryId: c._id.toString(),
+          name: c.name,
+          position: c.position,
+          count: 0,
+          totalValue: 0,
+        },
+      ]),
+  );
+  const projectCategoryMap = new Map(
+    categories
+      .filter((c) => c.scope === 'project')
+      .map((c) => [
+        c._id.toString(),
+        {
+          categoryId: c._id.toString(),
+          name: c.name,
+          position: c.position,
+          count: 0,
+          totalValue: 0,
+        },
+      ]),
+  );
   const pipelineMap = new Map(
     stages.map((s) => [
       s._id.toString(),
@@ -122,6 +171,11 @@ export async function getDashboardReport(
   let activeProspectsValue = 0;
   let wonProspectsCount = 0;
   let lostProspectsCount = 0;
+  let unconvertedWonCount = 0;
+  const convertedProspectIds = new Set(
+    convertedProjects.flatMap((p) => (p.prospectId ? [p.prospectId.toString()] : [])),
+  );
+  const wonStageId = stages.find((s) => s.type === 'won')?._id.toString() ?? null;
 
   for (const prospect of prospects) {
     const sid = prospect.stageId.toString();
@@ -131,12 +185,23 @@ export async function getDashboardReport(
       bucket.totalValue += prospect.value;
     }
 
+    if (prospect.categoryId) {
+      const catBucket = prospectCategoryMap.get(prospect.categoryId.toString());
+      if (catBucket) {
+        catBucket.count += 1;
+        catBucket.totalValue += prospect.value;
+      }
+    }
+
     const stage = stageById.get(sid);
     if (stage?.type === 'open') {
       activeProspectsCount += 1;
       activeProspectsValue += prospect.value;
     } else if (stage?.type === 'won') {
       wonProspectsCount += 1;
+      if (!convertedProspectIds.has(prospect._id.toString())) {
+        unconvertedWonCount += 1;
+      }
     } else if (stage?.type === 'lost') {
       lostProspectsCount += 1;
     }
@@ -191,6 +256,14 @@ export async function getDashboardReport(
     if (statusBucket) {
       statusBucket.count += 1;
       statusBucket.totalValue += project.value;
+    }
+
+    if (project.categoryId) {
+      const catBucket = projectCategoryMap.get(project.categoryId.toString());
+      if (catBucket) {
+        catBucket.count += 1;
+        catBucket.totalValue += project.value;
+      }
     }
 
     const status = statusById.get(statusId);
@@ -357,13 +430,29 @@ export async function getDashboardReport(
     },
     pipeline: {
       stages: [...pipelineMap.values()],
+      byCategory: [...prospectCategoryMap.values()]
+        .filter((c) => c.count > 0)
+        .sort(
+          (a, b) =>
+            b.count - a.count || b.totalValue - a.totalValue || a.position - b.position,
+        )
+        .map(({ position: _p, ...item }) => item),
       conversion: {
         wonProspectsCount,
         convertedProjectsCount,
+        unconvertedWonCount,
+        wonStageId,
       },
     },
     projects: {
       byStatus: [...statusMap.values()],
+      byBusinessCategory: [...projectCategoryMap.values()]
+        .filter((c) => c.count > 0)
+        .sort(
+          (a, b) =>
+            b.totalValue - a.totalValue || b.count - a.count || a.position - b.position,
+        )
+        .map(({ position: _p, ...item }) => item),
       byCategory: {
         regular: { count: regularProjectsCount, totalValue: regularProjectsValue },
         pro_bono: { count: proBonoProjectsCount, totalValue: 0 },

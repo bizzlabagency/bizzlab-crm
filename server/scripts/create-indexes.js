@@ -1,6 +1,7 @@
 ﻿import { loadEnv } from '../dist/config/env.js';
 import { connectDatabase, disconnectDatabase } from '../dist/db/mongoose.js';
 import { AuditLog } from '../dist/models/audit-log.js';
+import { Category } from '../dist/models/category.js';
 import { Interaction } from '../dist/models/interaction.js';
 import { Invitation } from '../dist/models/invitation.js';
 import { Membership } from '../dist/models/membership.js';
@@ -28,6 +29,7 @@ try {
     Membership,
     Invitation,
     Stage,
+    Category,
     Prospect,
     ProjectStatus,
     Project,

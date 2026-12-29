@@ -1,7 +1,8 @@
-const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
+const numberId = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 const dateTime = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 
-export const formatRupiah = (value: number) => rupiah.format(value);
+export const formatRupiah = (value: number) =>
+  value < 0 ? `-Rp${numberId.format(Math.abs(value))}` : `Rp${numberId.format(value)}`;
 export const formatDateTime = (iso: string | null) => (iso ? dateTime.format(new Date(iso)) : '—');
 
 // <input type="datetime-local"> memakai waktu lokal tanpa zona.

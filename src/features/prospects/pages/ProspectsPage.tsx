@@ -9,6 +9,8 @@ import { Modal } from '@/components/ui/Modal';
 import { toast } from '@/components/ui/toast-store';
 import { getErrorMessage } from '@/features/auth/error-message';
 import { currentUserQuery } from '@/features/auth/queries';
+import { categoriesQuery } from '@/features/categories/api';
+import { downloadWorkspaceCsv } from '@/features/exports/download';
 import {
   prospectApi,
   prospectsKey,
@@ -40,6 +42,7 @@ function Prospects() {
   const filters = {
     q: params.get('q') ?? '',
     stageId: params.get('stageId') ?? '',
+    categoryId: params.get('categoryId') ?? '',
     ownerId: params.get('ownerId') ?? '',
     sort: params.get('sort') ?? 'updated',
     page: Math.max(1, Math.trunc(Number(params.get('page'))) || 1),
@@ -55,8 +58,10 @@ function Prospects() {
   };
   const [editing, setEditing] = useState<Editing>(null);
   const [removing, setRemoving] = useState<Prospect | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const stages = useQuery(stagesQuery(active.id));
+  const categories = useQuery(categoriesQuery(active.id, 'prospect'));
   const members = useQuery(membersQuery(active.id));
   const list = useQuery(prospectsQuery(active.id, filters));
   const refresh = () => client.invalidateQueries({ queryKey: prospectsKey(active.id) });
@@ -94,9 +99,29 @@ function Prospects() {
     setEditing(next);
   };
   const stageName = (id: string) => stages.data?.find((s) => s.id === id)?.name ?? '—';
+  const categoryName = (id: string | null) =>
+    (id && categories.data?.find((c) => c.id === id)?.name) || '—';
   const pages = Math.max(1, Math.ceil((list.data?.total ?? 0) / (list.data?.limit ?? 20)));
-  const error = list.error ?? stages.error;
-  const filtered = filters.q !== '' || filters.stageId !== '' || filters.ownerId !== '';
+  const error = list.error ?? stages.error ?? categories.error;
+  const filtered =
+    filters.q !== '' ||
+    filters.stageId !== '' ||
+    filters.categoryId !== '' ||
+    filters.ownerId !== '';
+
+  const exportCsv = async () => {
+    setExporting(true);
+    const q = new URLSearchParams({ sort: filters.sort });
+    if (filters.q) q.set('q', filters.q);
+    if (filters.stageId) q.set('stageId', filters.stageId);
+    if (filters.categoryId) q.set('categoryId', filters.categoryId);
+    if (filters.ownerId) q.set('ownerId', filters.ownerId);
+    await downloadWorkspaceCsv(
+      `/workspaces/${active.id}/exports/prospects?${q}`,
+      'bizzlab-prospects.csv',
+    );
+    setExporting(false);
+  };
 
   return (
     <>
@@ -104,8 +129,14 @@ function Prospects() {
         <h1 className="text-2xl font-semibold tracking-tight">Prospek</h1>
         <div className="flex items-center gap-3">
           {active.role !== 'member' && (
-            <Link to="/pipeline" className="text-sm font-medium text-primary underline">Kelola pipeline</Link>
+            <>
+              <Link to="/pipeline" className="text-sm font-medium text-primary underline">Kelola pipeline</Link>
+              <Link to="/categories?scope=prospect" className="text-sm font-medium text-primary underline">Kelola kategori</Link>
+            </>
           )}
+          <Button variant="secondary" isLoading={exporting} onClick={() => void exportCsv()}>
+            Export CSV
+          </Button>
           <Button disabled={!stages.data?.length} onClick={() => open('new')}>Tambah prospek</Button>
         </div>
       </div>
@@ -138,6 +169,17 @@ function Prospects() {
           <option value="">Semua tahap</option>
           {stages.data?.map((s) => (
             <option key={s.id} value={s.id}>{s.name}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter kategori"
+          value={filters.categoryId}
+          onChange={(e) => setFilters((f) => ({ ...f, categoryId: e.target.value, page: 1 }))}
+          className="h-11 rounded-lg border border-border bg-surface px-3 text-sm"
+        >
+          <option value="">Semua kategori</option>
+          {categories.data?.map((c) => (
+            <option key={c.id} value={c.id}>{c.name}</option>
           ))}
         </select>
         <select
@@ -188,6 +230,7 @@ function Prospects() {
             ),
           },
           { header: 'Tahap', cell: (p) => stageName(p.stageId) },
+          { header: 'Kategori', cell: (p) => categoryName(p.categoryId) },
           { header: 'Nilai', align: 'right', cell: (p) => formatRupiah(p.value) },
           { header: 'Follow-up', cell: (p) => formatDateTime(p.nextFollowUpAt) },
           {
@@ -214,12 +257,13 @@ function Prospects() {
       </div>
 
       <Modal wide open={editing !== null} title={current ? 'Ubah prospek' : 'Tambah prospek'} onClose={() => setEditing(null)}>
-        {editing !== null && user && stages.data && (
+        {editing !== null && user && stages.data && categories.data && (
           <ProspectForm
             key={current?.id ?? 'new'}
             workspaceId={active.id}
             userId={user.id}
             stages={stages.data}
+            categories={categories.data}
             prospect={current}
             isSaving={save.isPending}
             error={save.error ? getErrorMessage(save.error) : null}

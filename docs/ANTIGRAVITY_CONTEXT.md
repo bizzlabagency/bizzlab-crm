@@ -1,5 +1,4 @@
-
-# BizzLab CRM — Permanent Project Context
+# BizzLab CRM — Permanent Project Context & Roadmap
 
 Last updated: 29 December 2026
 
@@ -14,10 +13,10 @@ Long-term vision:
 Build a Business Operating System (BOS) for
 businesses of different sizes.
 
-BizzLab is intended to evolve beyond traditional
-CRM software by integrating business relationships,
-project operations, financial management, and
-business intelligence into one platform.
+BizzLab evolves beyond traditional CRM software
+by integrating business relationships, project
+operations, financial management, and business
+intelligence into one platform.
 
 Target market:
 Businesses of different sizes.
@@ -25,310 +24,121 @@ Businesses of different sizes.
 Business model:
 Multi-tenant SaaS.
 
-## 2. Product Vision & Core Modules
+## 2. Core Modules & Implementation Status
 
-### CRM & Relationship Management
-- Prospect and lead management.
-- Customizable sales pipeline.
-- Prospect ownership and assignment.
-- Activities and interaction history.
-- Follow-up scheduling.
-- Notifications.
+### Foundation & Multi-Tenant Workspace (Completed — Phases 1–5 & Phase 11)
+- Authentication: registration, login, `/me`, session refresh with token rotation & reuse detection, logout, Argon2id password hashing, HttpOnly cookies, CSRF protection (`X-CSRF-Protection: 1` + `Origin`).
+- Application Layout & Integration: responsive sidebar/drawer, header, workspace switcher, session lock & cross-tab sync, route-level lazy loading & Vite vendor code-splitting.
+- Multi-tenant Workspaces & RBAC: `Owner`, `Admin`, `Member` roles, member management, last-owner protection, hashed invitations (`/invite#token=...`), server-side workspace isolation (`404` for non-members), frontend access resync (`access-sync.ts`), and Workspace Settings UI (`/settings`).
 
-### Project Management
-- Convert won prospects into projects.
-- Project value tracking.
-- Project status management.
-- Project ownership.
-- Project progress tracking.
+### CRM & Relationship Management (Completed — Phase 5.5, Phase 9 & Phase 10)
+- Prospect CRUD, search, filtering (stage, category, owner), sorting, and URL-synced pagination.
+- Configurable workspace pipeline stages (`open`, `won`, `lost`) with reorder, rename, delete + prospect migration, and backfill script.
+- Configurable Prospect Business Categories (22 defaults starting with `General`, up to 50 per workspace) with RBAC, reorder, delete + migration, and backfill script.
+- Prospect ownership and assignment (retaining former members until reassigned).
+- Append-only audit activity timeline (`AuditLog`).
+- Manual interaction notes (`note`, `call`, `meeting`, `email`) on Prospects and Projects.
+- Real-time follow-up queue (`overdue`, `today`, `upcoming` in WIB/UTC+7) and quick completion.
+- Persisted in-app notifications (`prospect.assigned`, `project.assigned`, `payment.recorded`) with unread & due follow-up badge in navigation.
 
-### Financial Management
-- Project payment tracking.
-- Installment management.
-- Outstanding balance tracking.
-- Payment history.
-- Financial summaries.
+### Project Management (Completed — Phase 6 & Phase 10)
+- Convert Won prospects (`stage.type === 'won'`) into projects atomically, preserving `prospectId` with unique partial index preventing duplicate conversion (including after soft delete), smart-mapping matching category names (fallback `General`), and keeping projects independent of later prospect edits/deletes.
+- Project CRUD, listing, search, filter (status, business category, contract type, owner), sort, detail page, and activity timeline.
+- Contract types: `regular` and `pro_bono` (Pro Bono enforced server-side at `Rp0`).
+- Configurable Project Business Categories (22 defaults starting with `General`, up to 50 per workspace) separate from contract type (`regular | pro_bono`).
+- Configurable workspace project statuses (`active`, `completed`, `cancelled`) with defaults (`Planning`, `In Progress`, `Review`, `Completed`, `Cancelled`), reorder, delete + project migration, and backfill script.
+- Project ownership and RBAC (`owner` & `admin` for deletion, custom status, and custom category management).
 
-### Reporting & Business Intelligence
-- Sales pipeline reporting.
-- Project performance.
-- Revenue and payment reports.
-- Business activity insights.
+### Financial Management (Completed — Phase 7)
+- Installment / staged payment recording per project (`label`, `amount`, `paidAt`, `method`, `notes`) with optimistic locking and soft-delete (void).
+- Server-computed financial summary per project and workspace-wide (`/payments`): `totalProjectValue`, `totalPaid`, `totalOutstanding`, and automatic payment status (`unpaid`, `partial`, `paid`, `n_a`).
+- Pro Bono projects strictly enforce `value = Rp0`, `paymentStatus = n_a`, `outstandingBalance = Rp0`, and reject payment recording (`409 PROJECT_PRO_BONO_NO_PAYMENT`).
+- Financial integrity invariants: reject overpayment (`409 PAYMENT_EXCEEDS_PROJECT_VALUE`), reject lowering `project.value` below active `totalPaid` (`409 PROJECT_VALUE_BELOW_PAID`), and reject switching to `pro_bono` when active payments exist (`409 PROJECT_HAS_PAYMENTS_PRO_BONO`).
+- RBAC: `owner` & `admin` can create/edit/delete payments; `member` is read-only.
+- Payment events (`payment.created`, `payment.updated`, `payment.deleted`) are recorded in `AuditLog` and surfaced in project activity timelines.
 
-These modules represent the product direction.
-Do not assume every feature is already implemented.
+### Reporting & Business Intelligence (Completed — Phase 8 & Phase 10)
+- Live dashboard (`HomePage` `/`) backed by `GET /api/v1/workspaces/:workspaceId/reports/dashboard`.
+- Real-time KPI snapshot cards (active prospects & value, active projects & Pro Bono count, total paid & collection rate, outstanding balance).
+- Sales pipeline breakdown by stage and prospect category, win rate, and won-to-project conversion metrics.
+- Project performance breakdown by status, business category, contract type (`regular` vs `pro_bono`), and payment status.
+- Revenue & payment reports with period filtering (`30d`, `90d`, `12m`, `all`), monthly payment trend visualization, and payment method breakdown.
+- Business activity summary counters and recent activity feed with direct links to active entities.
+- Soft-deleted prospects, projects (including their payments), and voided payments are strictly excluded from all calculations.
 
-## 3. Multi-Tenant Architecture
-
-BizzLab CRM is designed as a multi-tenant SaaS.
+## 3. Multi-Tenant & Engineering Architecture
 
 Core principles:
-- Users can belong to multiple workspaces.
-- Each workspace has isolated business data.
-- Workspace membership determines access.
-- Authorization must be enforced server-side.
-
-Initial roles:
-- Owner
-- Admin
-- Member
-
-Workspace-specific configuration should support:
-- Custom prospect pipeline stages.
-- Custom project statuses.
-- Workspace settings.
-- Member management.
-
-Never allow users to access another workspace's
-data without explicit authorization.
+- Users can belong to multiple workspaces; all business collections are scoped by `workspaceId`.
+- Server-side authorization is mandatory (`authenticate` → `requireWorkspace` → `requireRole`).
+- Never expose workspace existence to non-members (return `404 NOT_FOUND`).
+- All write mutations run inside MongoDB transactions with `lockWorkspace(workspaceId, session)`, re-check `Membership` and `role` inside the lock, and write append-only `AuditLog` entries atomically.
+- Entities use integer Rupiah (`IDR`), optimistic concurrency (`version` → `409 VERSION_CONFLICT`), soft delete (`deletedAt`), Zod `z.strictObject` input validation, `mongoose.trusted` for query operators, and explicit public response mappers.
+- Frontend uses React + Vite + TypeScript (strict), React Router (lazy-loaded routes), TanStack Query with workspace-scoped keys (`['workspaces', workspaceId, ...]`), Zod runtime response validation, URL-synced filters, and semantic light-theme UI primitives.
 
 ## 4. Technology Stack
 
 Frontend:
-- React
-- Vite
-- TypeScript
+- React 19, Vite 8 (Rolldown code-splitting), TypeScript (strict)
+- React Router, TanStack Query, Zod, Tailwind CSS, Lucide React
+- Vitest, oxlint
 
 Backend:
-- Node.js
-- Express
-- TypeScript
+- Node.js (ESM), Express 5, TypeScript (strict)
+- MongoDB, Mongoose 9
+- Zod, Argon2id, Pino, express-rate-limit, Helmet, Supertest, `node:test`
 
-Database:
-- MongoDB
-- Mongoose
+Do not introduce new dependencies without a clear engineering justification.
 
-Supporting technologies:
-- Zod validation.
-- Argon2id password hashing.
-- HttpOnly authentication cookies.
-- Access and refresh session management.
-- CSRF protection.
-- REST API under /api/v1.
-
-Maintain TypeScript strictness.
-
-Always follow existing implementation and
-repository conventions.
-
-Do not introduce new dependencies without
-a clear engineering justification.
-
-## 5. Authentication & Security
-
-Authentication foundation includes:
-- User registration.
-- User login.
-- Current user endpoint.
-- Session refresh.
-- Logout.
-- Password hashing using Argon2id.
-- HttpOnly cookies.
-- CSRF protection.
-- Session expiration and invalidation.
+## 5. Security & Product Rules
 
 Security priorities:
 1. Authentication correctness.
-2. Authorization correctness.
+2. Authorization correctness (backend-enforced RBAC).
 3. Workspace isolation.
-4. Input validation.
-5. Data integrity.
-6. Secure session management.
+4. Strict input validation (`z.strictObject`).
+5. Transactional data integrity & auditability.
+6. Secure session & CSRF management.
 
 Never trust frontend authorization.
 Never expose password hashes, secrets, or tokens.
 Never weaken security controls to make tests pass.
+Never replace real API/database integration with mock data.
 
-## 6. Product Design Direction
+## 6. Current Development Position
 
-Design philosophy:
-Modern SaaS / Technology.
+Completed Phases:
+- Phase 1–4.6: Auth Foundation, API Client, App Layout & Session Management.
+- Phase 5: Multi-Tenant Workspace, Members, Invitations & RBAC.
+- Phase 5.5: Prospects, Custom Pipeline Stages & Audit Log.
+- Phase 6: Project Management, Custom Project Statuses & Won Prospect Conversion.
+- Phase 7: Financial Management (Payments, Installments & Financial Integrity).
+- Phase 8: Reporting & Business Intelligence Dashboard.
+- Phase 9: Manual Interaction Notes, Follow-up Queue & In-App Notifications.
+- Phase 10: Custom Business Categories (Prospect & Project) + Dashboard Category Breakdown.
+- Phase 11: Production Hardening, Workspace Settings UI, Route Lazy-Loading/Code-Splitting & Frontend Tests.
+- Phase 12: Data Export (CSV with formula-injection neutralization) & Printable Billing Summary / Payment Receipts.
 
-Initial theme:
-Light theme.
+## 7. Upcoming Roadmap
 
-Dark mode and theme switching are deferred
-to a future update.
+### Deferred / Future Updates
+- Dark mode and theme switching.
+- Outbound email / webhook notifications.
+- Advanced forecasting and custom BI reports.
 
-UI principles:
-- Clean and professional.
-- Interactive and responsive.
-- High-quality visual hierarchy.
-- Functional dashboard components.
-- Real API/database integration.
-- No fake dashboard metrics.
-- No decorative interactions without functionality.
-
-Dashboard cards, charts, and pipeline summaries
-should reflect actual application data.
-
-## 7. Important Business Logic
-
-### Prospect Pipeline
-
-Initial example stages:
-- New Lead
-- Contacted
-- Interested
-- Meeting
-- Proposal
-- Won
-- Lost
-
-Pipeline stages should be configurable
-at workspace level.
-
-### Project Financial Logic
-
-Projects support:
-- Project value.
-- Payments.
-- Installments.
-- Outstanding balance.
-
-Pro Bono projects:
-- Project value = Rp0.
-- Payment status = N/A.
-- Outstanding balance = Rp0.
-- No contract payment requirement.
-
-Do not alter these business rules without approval.
-
-## 8. Development Philosophy
-
-BizzLab is being developed as a serious
-production-oriented SaaS product.
-
-Priorities:
-- Security before convenience.
-- Data integrity before visual polish.
-- Maintainability before unnecessary abstraction.
-- Real functionality before mock demonstrations.
-- Incremental implementation.
-- Verifiable testing.
-
-Do not prematurely implement future modules.
-
-Do not replace existing working implementations
-without understanding their purpose.
-
-## 9. Development Workflow
-
-For every task:
-
-1. Understand the requested scope.
-2. Read relevant project documentation.
-3. Inspect relevant implementation.
-4. Implement focused changes.
-5. Run relevant automated tests.
-6. Run TypeScript typecheck.
-7. Run production build when applicable.
-8. Perform browser testing for UI changes.
-9. Report results and remaining issues.
-
-Do not repeatedly audit completed work.
-
-Do not silently expand task scope.
-
-Never claim something is tested without evidence.
-
-## 10. GitHub & Project Management
+## 8. Git & Communication Workflow
 
 GitHub repository:
-https://github.com/bizzlabagency/bizzlab-crm
-
-Repository visibility:
-Private.
-
-GitHub is the source of truth for code.
-
-Documentation is the source of truth for
-product decisions and technical handover.
+https://github.com/bizzlabagency/bizzlab-crm (Private)
 
 Rules:
 - Never discard existing user changes.
 - Never reset or force push without approval.
 - Never commit or push without approval.
-- Keep commits focused and understandable.
+- Keep commits focused and merge feature branches into `main`.
+- Always verify with typecheck, lint, build, automated tests, and browser checks before closing a phase.
+- Never claim something is tested without evidence.
 
-## 11. Current Development Position
-
-Current development phase:
-Phase 4.6 — Application Layout & Integration.
-
-Implementation has been tested through local
-running and automated tests.
-
-Previously reported verification:
-- 5/5 integration tests passed.
-- 10/10 unit tests passed.
-- Build passed.
-- Concurrent me() requests resulted in
-  one refresh request.
-- Logged-out sessions returned HTTP 401.
-
-IMPORTANT:
-These are previously reported results.
-They are not proof of the current working tree.
-
-Current outstanding task:
-Actual browser verification of Phase 4.6.
-
-Browser verification must cover:
-- Login and logout.
-- Session persistence.
-- Application navigation.
-- Sidebar and menu interactions.
-- Desktop responsiveness.
-- Mobile responsiveness.
-- Browser console errors.
-- Network errors.
-- Actual API integration.
-
-Do not mark Phase 4.6 complete until
-browser verification is successful.
-
-## 12. Immediate Next Development Phase
-
-After Phase 4.6 verification:
-
-Phase 5 — Workspace & RBAC.
-
-Expected development direction:
-- Workspace data model.
-- Workspace membership.
-- Owner/Admin/Member roles.
-- Authorization middleware.
-- Tenant isolation.
-- Active workspace management.
-- Member invitations.
-
-Follow the existing roadmap and implementation
-documentation for exact scope and acceptance criteria.
-
-Do not start Phase 5 before Phase 4.6
-verification is complete.
-
-## 13. Communication Preferences
-
-Communicate with the project owner in Bahasa Indonesia.
-
-Be:
-- Concise.
-- Technical.
-- Transparent.
-- Practical.
-
-Explain important architectural decisions.
-
-When presenting implementation results,
-include:
-- What changed.
-- Why it changed.
-- Files modified.
-- Tests executed.
-- Test results.
-- Remaining issues.
-
-The project owner makes final decisions
-on scope, architecture, and Git operations.
+Communication:
+- Use Bahasa Indonesia with the project owner.
+- Be concise, technical, transparent, and practical.

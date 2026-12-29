@@ -12,6 +12,7 @@ const project = z.object({
   company: z.string(),
   description: z.string(),
   statusId: z.string(),
+  categoryId: z.string().nullable(),
   category: projectCategory,
   value: z.number(),
   currency: z.literal('IDR'),
@@ -73,6 +74,7 @@ export interface ProjectInput {
   company: string;
   description: string;
   statusId: string;
+  categoryId?: string;
   category: ProjectCategory;
   value: number;
   ownerId: string | null;
@@ -81,6 +83,7 @@ export interface ProjectInput {
 export interface ProjectFilters {
   q: string;
   statusId: string;
+  categoryId: string;
   category: string;
   ownerId: string;
   sort: string;
@@ -106,12 +109,13 @@ export const projectsKey = (workspaceId: string) =>
 
 export const projectsQuery = (
   workspaceId: string,
-  { q, statusId, category, ownerId, sort, page: current }: ProjectFilters,
+  { q, statusId, categoryId, category, ownerId, sort, page: current }: ProjectFilters,
 ) => {
   const params = new URLSearchParams({ page: String(current), sort });
   if (ownerId) params.set('ownerId', ownerId);
   if (q) params.set('q', q);
   if (statusId) params.set('statusId', statusId);
+  if (categoryId) params.set('categoryId', categoryId);
   if (category) params.set('category', category);
 
   return queryOptions({

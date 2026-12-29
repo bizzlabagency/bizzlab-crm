@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { Button } from '@/components/ui/Button';
@@ -6,6 +7,7 @@ import { Card } from '@/components/ui/Card';
 import { DataTable } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { getErrorMessage } from '@/features/auth/error-message';
+import { downloadWorkspaceCsv } from '@/features/exports/download';
 import {
   PAYMENT_STATUS_LABEL,
   workspacePaymentsQuery,
@@ -48,18 +50,37 @@ function Payments() {
   };
 
   const list = useQuery(workspacePaymentsQuery(active.id, filters));
+  const [exporting, setExporting] = useState(false);
   const summary = list.data?.summary;
   const pages = Math.max(1, Math.ceil((list.data?.total ?? 0) / (list.data?.limit ?? 20)));
   const filtered =
     filters.q !== '' || filters.paymentStatus !== '' || filters.category !== '';
 
+  const exportCsv = async () => {
+    setExporting(true);
+    const q = new URLSearchParams({ sort: filters.sort });
+    if (filters.q) q.set('q', filters.q);
+    if (filters.paymentStatus) q.set('paymentStatus', filters.paymentStatus);
+    if (filters.category) q.set('category', filters.category);
+    await downloadWorkspaceCsv(
+      `/workspaces/${active.id}/exports/payments?${q}`,
+      'bizzlab-payments.csv',
+    );
+    setExporting(false);
+  };
+
   return (
     <>
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Pembayaran</h1>
-        <Link to="/projects" className="text-sm font-medium text-primary underline">
-          Buka proyek
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link to="/projects" className="text-sm font-medium text-primary underline">
+            Buka proyek
+          </Link>
+          <Button variant="secondary" isLoading={exporting} onClick={() => void exportCsv()}>
+            Export CSV
+          </Button>
+        </div>
       </div>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
