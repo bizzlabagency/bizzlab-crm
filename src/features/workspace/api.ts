@@ -7,7 +7,14 @@ export const roleSchema = z.enum(['owner', 'admin', 'member']);
 export type Role = z.infer<typeof roleSchema>;
 export const roleLabel: Record<Role, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' };
 
-const workspace = z.object({ id: z.string(), name: z.string(), slug: z.string(), role: roleSchema });
+const workspace = z.object({
+  id: z.string(),
+  name: z.string(),
+  slug: z.string(),
+  role: roleSchema,
+  plan: z.enum(['free', 'pro']).default('free'),
+  isBillingOwner: z.boolean().default(true),
+});
 const member = z.object({ userId: z.string(), name: z.string(), email: z.string(), role: roleSchema });
 const invitation = z.object({ id: z.string(), email: z.string(), role: roleSchema, expiresAt: z.string() });
 export type Workspace = z.infer<typeof workspace>;

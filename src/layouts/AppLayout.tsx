@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { Menu, X } from 'lucide-react';
+import { Menu, User as UserIcon, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet } from 'react-router';
 
 import { LogoutButton } from '@/features/auth/components/LogoutButton';
 import { currentUserQuery } from '@/features/auth/queries';
@@ -50,7 +50,21 @@ function NavList({
 }
 
 function Brand() {
-  return <p className="px-3 text-lg font-semibold text-primary">BizzLab CRM</p>;
+  return (
+    <Link
+      to="/"
+      className="inline-flex items-center gap-2.5 px-3 text-lg font-semibold text-text transition-opacity hover:opacity-85"
+    >
+      <img
+        src="/brand/bizzlab-logo.png"
+        alt="BizzLab CRM"
+        width={26}
+        height={26}
+        className="h-6.5 w-6.5 shrink-0 object-contain"
+      />
+      <span className="tracking-tight text-primary">BizzLab CRM</span>
+    </Link>
+  );
 }
 
 export function AppLayout() {
@@ -103,8 +117,25 @@ export function AppLayout() {
           <Menu size={22} aria-hidden />
         </button>
         <WorkspaceSwitcher />
-        <p className="ml-auto hidden truncate text-sm font-medium sm:block">{user?.name}</p>
-        <span className="ml-auto sm:hidden" />
+        <Link
+          to="/account"
+          className="ml-auto inline-flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm font-medium text-text transition-colors hover:bg-canvas"
+          title="Pengaturan Akun"
+        >
+          <UserIcon size={16} className="shrink-0 text-muted" aria-hidden />
+          <span className="hidden max-w-44 truncate sm:inline">{user?.name}</span>
+          {user && (
+            <span
+              className={`rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase ${
+                user.plan === 'pro'
+                  ? 'bg-primary-soft text-primary'
+                  : 'border border-border bg-canvas text-muted'
+              }`}
+            >
+              {user.plan === 'pro' ? 'Pro' : 'Free'}
+            </span>
+          )}
+        </Link>
         <LogoutButton />
       </header>
 

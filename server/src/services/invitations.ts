@@ -7,6 +7,7 @@ import { Membership, type Role } from '../models/membership.js';
 import { User } from '../models/user.js';
 import { Workspace } from '../models/workspace.js';
 import { AppError } from '../utils/app-error.js';
+import { assertCanInviteMembers } from './entitlements.js';
 
 const TTL_MS = 7 * 86_400_000;
 
@@ -57,6 +58,8 @@ export async function createInvitation(input: {
 
     const actor = await roleOf(workspaceId, actorId, session);
     if (!actor || !canManage(actor, role)) throw forbidden();
+
+    await assertCanInviteMembers(workspaceId, session);
 
     const user = await User.findOne({ email }).session(session);
     if (user && (await roleOf(workspaceId, user._id, session))) {
@@ -159,6 +162,8 @@ export async function acceptInvitation(input: {
     }
 
     await lock(invitation.workspaceId, session);
+
+    await assertCanInviteMembers(invitation.workspaceId, session);
 
     // Pengundang harus masih berwenang saat undangan diterima.
     const inviter = await roleOf(

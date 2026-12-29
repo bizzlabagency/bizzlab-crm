@@ -93,8 +93,17 @@ function BillingDocument({ projectId }: { projectId: string }) {
       <article className="rounded-xl border border-border bg-surface p-6 shadow-sm sm:p-8 print:rounded-none print:border-0 print:p-0 print:shadow-none">
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
           <div>
-            <p className="text-lg font-semibold text-primary">{active.name}</p>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight">
+            <div className="flex items-center gap-2.5">
+              <img
+                src="/brand/bizzlab-logo.png"
+                alt="BizzLab CRM"
+                width={26}
+                height={26}
+                className="h-6.5 w-6.5 shrink-0 object-contain"
+              />
+              <p className="text-lg font-semibold text-primary">{active.name}</p>
+            </div>
+            <h1 className="mt-1.5 text-2xl font-semibold tracking-tight">
               Ringkasan Tagihan Proyek
             </h1>
           </div>

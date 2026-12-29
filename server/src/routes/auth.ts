@@ -15,17 +15,21 @@ import {
 } from '../models/user.js';
 
 import {
+  changePasswordBody,
   forgotPasswordBody,
   loginBody,
   registerBody,
   resendVerificationBody,
   resetPasswordBody,
+  updateProfileBody,
   verifyEmailBody,
+  type ChangePasswordBody,
   type ForgotPasswordBody,
   type LoginBody,
   type RegisterBody,
   type ResendVerificationBody,
   type ResetPasswordBody,
+  type UpdateProfileBody,
   type VerifyEmailBody,
 } from '../schemas/auth.js';
 
@@ -517,6 +521,87 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
       res.json({
         user: req.user,
       });
+    },
+  );
+
+  // UPDATE PROFILE (NAME)
+  router.patch(
+    '/me',
+    authenticate(sessions),
+    validate({ body: updateProfileBody }),
+    async (req, res) => {
+      const { name } = req.validated?.body as UpdateProfileBody;
+
+      const user = await User.findByIdAndUpdate(
+        req.user!.id,
+        { $set: { name } },
+        { returnDocument: 'after' },
+      );
+
+      if (!user) {
+        throw new AppError(404, 'NOT_FOUND', 'Akun tidak ditemukan');
+      }
+
+      res.json({
+        user: toPublicUser(user as UserDocument),
+      });
+    },
+  );
+
+  // CHANGE PASSWORD (verifikasi password lama + cabut sesi perangkat lain)
+  router.post(
+    '/change-password',
+    authenticate(sessions),
+    validate({ body: changePasswordBody }),
+    async (req, res) => {
+      const { currentPassword, newPassword } =
+        req.validated?.body as ChangePasswordBody;
+
+      const user = await User.findById(req.user!.id).select('+passwordHash');
+
+      const passwordValid = await verifyPassword(
+        user?.passwordHash,
+        currentPassword,
+      );
+
+      if (!passwordValid || !user) {
+        throw new AppError(
+          401,
+          'INVALID_CREDENTIALS',
+          'Password saat ini salah',
+        );
+      }
+
+      const passwordHash = await hashPassword(newPassword);
+
+      await mongoose.connection.transaction(async (session) => {
+        await User.updateOne(
+          { _id: user._id },
+          { $set: { passwordHash } },
+          { session },
+        );
+
+        // Cabut seluruh sesi lama (termasuk perangkat lain), lalu terbitkan sesi baru untuk browser ini.
+        await Session.deleteMany({ userId: user._id }, { session });
+      });
+
+      const freshSession = await sessions.create(user._id);
+      setAuthCookies(res, env, freshSession);
+
+      res.json({
+        message: 'Password berhasil diperbarui. Semua perangkat lain telah dikeluarkan.',
+      });
+    },
+  );
+
+  // LOGOUT ALL DEVICES
+  router.post(
+    '/logout-all',
+    authenticate(sessions),
+    async (req, res) => {
+      await Session.deleteMany({ userId: req.user!.id });
+      clearAuthCookies(res, env);
+      res.status(204).end();
     },
   );
 

@@ -56,6 +56,16 @@ function WorkspaceSettings() {
       title: 'Anggota & Undangan',
       description: 'Kelola anggota tim, role akses (Owner, Admin, Member), dan undangan.',
     },
+    {
+      to: '/account',
+      title: 'Pengaturan Akun',
+      description: 'Ubah nama profil, ganti password, dan keluar dari semua perangkat.',
+    },
+    {
+      to: '/billing',
+      title: 'Paket & Tagihan',
+      description: 'Lihat status paket Free/Pro akun, pemakaian kuota, dan upgrade.',
+    },
   ] as const;
 
   return (

@@ -14,6 +14,7 @@ const NAV_ITEMS = [
   { label: 'Fitur', href: '#fitur' },
   { label: 'Cara Kerja', href: '#cara-kerja' },
   { label: 'Keamanan', href: '#keamanan' },
+  { label: 'Harga', href: '#harga' },
   { label: 'FAQ', href: '#faq' },
 ] as const;
 

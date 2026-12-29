@@ -10,6 +10,7 @@ export interface CategoryFields {
   // Nama ternormalisasi untuk mencegah duplikat beda huruf besar/kecil dalam scope yang sama.
   nameKey: string;
   position: number;
+  isDefault?: boolean;
 }
 
 const categorySchema = new mongoose.Schema<CategoryFields>(
@@ -23,6 +24,7 @@ const categorySchema = new mongoose.Schema<CategoryFields>(
     name: { type: String, required: true, trim: true, maxlength: 80 },
     nameKey: { type: String, required: true },
     position: { type: Number, required: true },
+    isDefault: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

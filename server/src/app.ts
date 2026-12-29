@@ -16,6 +16,7 @@ import {
 } from './middleware/errors.js';
 
 import { authRouter } from './routes/auth.js';
+import { billingRouter } from './routes/billing.js';
 import { healthRouter } from './routes/health.js';
 import { invitationRouter } from './routes/invitations.js';
 import { workspaceRouter } from './routes/workspaces.js';
@@ -124,6 +125,12 @@ export function createApp({
   app.use(
     '/api/v1/auth',
     authRouter({ env, mailer }),
+  );
+
+  // Billing & plan summary routes.
+  app.use(
+    '/api/v1/billing',
+    billingRouter({ env }),
   );
 
   // Workspace routes.

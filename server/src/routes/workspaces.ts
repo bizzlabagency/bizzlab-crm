@@ -4,11 +4,16 @@ import { Router } from 'express';
 import mongoose, { type Types } from 'mongoose';
 
 import type { AppEnv } from '../config/env.js';
+import type { UserPlan } from '../config/plans.js';
 import { authenticate } from '../middleware/authenticate.js';
 import { validate } from '../middleware/validate.js';
 import { requireRole, requireWorkspace } from '../middleware/workspace.js';
 import { Membership, type Role } from '../models/membership.js';
-import { Workspace, type WorkspaceFields } from '../models/workspace.js';
+import {
+  getWorkspaceOwnerId,
+  Workspace,
+  type WorkspaceFields,
+} from '../models/workspace.js';
 import { inviteBody, type InviteBody } from '../schemas/invitation.js';
 import {
   memberRoleBody,
@@ -16,6 +21,11 @@ import {
   type MemberRoleBody,
   type WorkspaceBody,
 } from '../schemas/workspace.js';
+import {
+  assertCanCreateWorkspace,
+  getWorkspaceEffectivePlan,
+  resolveWorkspacePlanMap,
+} from '../services/entitlements.js';
 import {
   createInvitation,
   listInvitations,
@@ -46,11 +56,15 @@ import { stageRouter } from './stages.js';
 const toPublicWorkspace = (
   workspace: WorkspaceFields & { _id: Types.ObjectId },
   role: Role,
+  plan: UserPlan,
+  currentUserId: string,
 ) => ({
   id: workspace._id.toString(),
   name: workspace.name,
   slug: workspace.slug,
   role,
+  plan,
+  isBillingOwner: getWorkspaceOwnerId(workspace).toString() === currentUserId,
 });
 
 const toSlug = (name: string): string => {
@@ -81,9 +95,13 @@ export function workspaceRouter({ env, mailer }: { env: AppEnv; mailer: Mailer }
     const workspaceId = new mongoose.Types.ObjectId();
     const slug = toSlug(name);
 
+    let ownerPlan: UserPlan = 'free';
+
     await mongoose.connection.transaction(async (session) => {
+      ownerPlan = await assertCanCreateWorkspace(userId, session);
+
       await Workspace.create(
-        [{ _id: workspaceId, name, slug, createdBy: userId }],
+        [{ _id: workspaceId, name, slug, createdBy: userId, ownerId: userId }],
         { session },
       );
       await Membership.create(
@@ -112,8 +130,10 @@ export function workspaceRouter({ env, mailer }: { env: AppEnv; mailer: Mailer }
 
     res.status(201).json({
       workspace: toPublicWorkspace(
-        { _id: workspaceId, name, slug, createdBy: userId },
+        { _id: workspaceId, name, slug, createdBy: userId, ownerId: userId },
         'owner',
+        ownerPlan,
+        req.user!.id,
       ),
     });
   });
@@ -126,9 +146,22 @@ export function workspaceRouter({ env, mailer }: { env: AppEnv; mailer: Mailer }
         workspaceId: (WorkspaceFields & { _id: Types.ObjectId }) | null;
       }>('workspaceId');
 
+    const populated = memberships.flatMap((m) =>
+      m.workspaceId ? [{ workspace: m.workspaceId, role: m.role }] : [],
+    );
+
+    const planMap = await resolveWorkspacePlanMap(
+      populated.map((item) => item.workspace),
+    );
+
     res.json({
-      workspaces: memberships.flatMap((m) =>
-        m.workspaceId ? [toPublicWorkspace(m.workspaceId, m.role)] : [],
+      workspaces: populated.map(({ workspace, role }) =>
+        toPublicWorkspace(
+          workspace,
+          role,
+          planMap.get(workspace._id.toString()) ?? 'free',
+          req.user!.id,
+        ),
       ),
     });
   });
@@ -140,8 +173,15 @@ export function workspaceRouter({ env, mailer }: { env: AppEnv; mailer: Mailer }
       throw new AppError(404, 'NOT_FOUND', 'Resource tidak ditemukan');
     }
 
+    const plan = await getWorkspaceEffectivePlan(workspace._id);
+
     res.json({
-      workspace: toPublicWorkspace(workspace, req.workspace!.role),
+      workspace: toPublicWorkspace(
+        workspace,
+        req.workspace!.role,
+        plan,
+        req.user!.id,
+      ),
     });
   });
 
@@ -163,8 +203,15 @@ export function workspaceRouter({ env, mailer }: { env: AppEnv; mailer: Mailer }
         throw new AppError(404, 'NOT_FOUND', 'Resource tidak ditemukan');
       }
 
+      const plan = await getWorkspaceEffectivePlan(workspace._id);
+
       res.json({
-        workspace: toPublicWorkspace(workspace, req.workspace!.role),
+        workspace: toPublicWorkspace(
+          workspace,
+          req.workspace!.role,
+          plan,
+          req.user!.id,
+        ),
       });
     },
   );

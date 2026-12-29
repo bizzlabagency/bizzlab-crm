@@ -10,6 +10,7 @@ export interface StageFields {
   nameKey: string;
   type: StageType;
   position: number;
+  isDefault?: boolean;
 }
 
 const stageSchema = new mongoose.Schema<StageFields>(
@@ -23,6 +24,7 @@ const stageSchema = new mongoose.Schema<StageFields>(
     nameKey: { type: String, required: true },
     type: { type: String, enum: STAGE_TYPES, required: true },
     position: { type: Number, required: true },
+    isDefault: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

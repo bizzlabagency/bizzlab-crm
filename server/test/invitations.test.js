@@ -48,7 +48,7 @@ async function login(email) {
     .expect(202);
   await User.updateOne(
     { email: email.toLowerCase() },
-    { $set: { emailVerifiedAt: new Date() } },
+    { $set: { emailVerifiedAt: new Date(), plan: 'pro' } },
   );
   const res = await send('post', '/api/v1/auth/login', '', { email, password })
     .expect(200);

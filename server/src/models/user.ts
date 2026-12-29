@@ -1,12 +1,22 @@
 
 import mongoose, { type HydratedDocument } from 'mongoose';
 
+import {
+  resolveEffectivePlan,
+  resolveEffectivePlanExpiresAt,
+  USER_PLANS,
+  type UserPlan,
+} from '../config/plans.js';
+
 // Struktur data User di database.
 export interface UserFields {
   name: string;
   email: string;
   passwordHash: string;
   emailVerifiedAt: Date | null;
+  plan: UserPlan;
+  planExpiresAt: Date | null;
+  planLockVersion?: number;
 }
 
 // Struktur data User yang boleh dikirim ke client.
@@ -15,6 +25,8 @@ export interface PublicUser {
   name: string;
   email: string;
   emailVerifiedAt: Date | null;
+  plan: UserPlan;
+  planExpiresAt: Date | null;
   createdAt: Date;
 }
 
@@ -55,6 +67,24 @@ const userSchema = new mongoose.Schema<UserFields>(
       type: Date,
       default: null,
     },
+
+    plan: {
+      type: String,
+      enum: USER_PLANS,
+      default: 'free',
+    },
+
+    planExpiresAt: {
+      type: Date,
+      default: null,
+    },
+
+    // Counter lock internal untuk transaksi pembuatan workspace anti race-condition.
+    planLockVersion: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
   },
   {
     timestamps: true,
@@ -71,5 +101,7 @@ export const toPublicUser = (user: UserDocument): PublicUser => ({
   name: user.name,
   email: user.email,
   emailVerifiedAt: user.emailVerifiedAt ?? null,
+  plan: resolveEffectivePlan(user),
+  planExpiresAt: resolveEffectivePlanExpiresAt(user),
   createdAt: user.createdAt,
 });

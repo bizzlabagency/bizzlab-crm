@@ -52,6 +52,15 @@ export const resetPasswordBody = z.strictObject({
   password: newPassword,
 });
 
+export const updateProfileBody = z.strictObject({
+  name: z.string().trim().min(1, 'Nama wajib diisi').max(100),
+});
+
+export const changePasswordBody = z.strictObject({
+  currentPassword: z.string().min(1).max(128),
+  newPassword,
+});
+
 // Type hasil validasi.
 export type RegisterBody = z.infer<typeof registerBody>;
 export type LoginBody = z.infer<typeof loginBody>;
@@ -59,3 +68,5 @@ export type VerifyEmailBody = z.infer<typeof verifyEmailBody>;
 export type ResendVerificationBody = z.infer<typeof resendVerificationBody>;
 export type ForgotPasswordBody = z.infer<typeof forgotPasswordBody>;
 export type ResetPasswordBody = z.infer<typeof resetPasswordBody>;
+export type UpdateProfileBody = z.infer<typeof updateProfileBody>;
+export type ChangePasswordBody = z.infer<typeof changePasswordBody>;

@@ -8,6 +8,7 @@ import { Invitation } from '../dist/models/invitation.js';
 import { Membership } from '../dist/models/membership.js';
 import { Notification } from '../dist/models/notification.js';
 import { Payment } from '../dist/models/payment.js';
+import { PlanEvent } from '../dist/models/plan-event.js';
 import { Project } from '../dist/models/project.js';
 import { ProjectStatus } from '../dist/models/project-status.js';
 import { Prospect } from '../dist/models/prospect.js';
@@ -26,6 +27,7 @@ try {
   for (const model of [
     User,
     AuthToken,
+    PlanEvent,
     Session,
     Workspace,
     Membership,

@@ -9,6 +9,7 @@ import {
 } from '../models/project-status.js';
 import { AppError } from '../utils/app-error.js';
 import { diffChanges, recordAudit } from './audit.js';
+import { assertCanAddCustomProjectStatus } from './entitlements.js';
 import { lockWorkspace } from './workspace-lock.js';
 
 export const MAX_PROJECT_STATUSES = 30;
@@ -122,6 +123,7 @@ export async function initializeDefaultProjectStatuses(input: {
     workspaceId,
     nameKey: toNameKey(status.name),
     position,
+    isDefault: true,
   }));
 
   await ProjectStatus.insertMany(statuses, { session });
@@ -158,6 +160,9 @@ export function createProjectStatus(
       );
     }
 
+    const customCount = statuses.filter((s) => !s.isDefault).length;
+    await assertCanAddCustomProjectStatus(workspaceId, customCount, session);
+
     const status: ProjectStatusRecord = {
       _id: new mongoose.Types.ObjectId(),
       workspaceId: new mongoose.Types.ObjectId(workspaceId),
@@ -165,6 +170,7 @@ export function createProjectStatus(
       nameKey,
       type,
       position: statuses.length,
+      isDefault: false,
     };
 
     await ProjectStatus.create([status], { session });

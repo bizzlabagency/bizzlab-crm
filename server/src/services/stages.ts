@@ -5,6 +5,7 @@ import { Prospect } from '../models/prospect.js';
 import { Stage, type StageFields, type StageType } from '../models/stage.js';
 import { AppError } from '../utils/app-error.js';
 import { diffChanges, recordAudit } from './audit.js';
+import { assertCanAddCustomStage } from './entitlements.js';
 import { lockWorkspace } from './workspace-lock.js';
 
 export const MAX_STAGES = 30;
@@ -117,6 +118,7 @@ export async function initializeDefaultStages(input: {
     workspaceId,
     nameKey: toNameKey(stage.name),
     position,
+    isDefault: true,
   }));
 
   await Stage.insertMany(stages, { session });
@@ -147,6 +149,9 @@ export function createStage(input: Actor & { name: string; type: StageType }) {
       throw new AppError(409, 'STAGE_LIMIT', `Maksimal ${MAX_STAGES} tahap`);
     }
 
+    const customCount = stages.filter((s) => !s.isDefault).length;
+    await assertCanAddCustomStage(workspaceId, customCount, session);
+
     const stage: StageRecord = {
       _id: new mongoose.Types.ObjectId(),
       workspaceId: new mongoose.Types.ObjectId(workspaceId),
@@ -154,6 +159,7 @@ export function createStage(input: Actor & { name: string; type: StageType }) {
       nameKey,
       type,
       position: stages.length,
+      isDefault: false,
     };
 
     await Stage.create([stage], { session });

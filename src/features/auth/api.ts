@@ -76,6 +76,29 @@ export const authApi = {
     );
   },
 
+  logoutAll() {
+    return withAuthLock(() =>
+      api.request('/auth/logout-all', { method: 'POST' }),
+    );
+  },
+
+  async updateProfile(name: string) {
+    const { user } = await api.request('/auth/me', {
+      method: 'PATCH',
+      body: { name },
+      schema: userResponse,
+    });
+    return user;
+  },
+
+  changePassword(input: { currentPassword: string; newPassword: string }) {
+    return api.request('/auth/change-password', {
+      method: 'POST',
+      body: input,
+      schema: messageResponse,
+    });
+  },
+
   refresh() {
     return api.request('/auth/refresh', {
       method: 'POST',

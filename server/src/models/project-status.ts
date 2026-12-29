@@ -10,6 +10,7 @@ export interface ProjectStatusFields {
   nameKey: string;
   type: ProjectStatusType;
   position: number;
+  isDefault?: boolean;
 }
 
 const projectStatusSchema = new mongoose.Schema<ProjectStatusFields>(
@@ -23,6 +24,7 @@ const projectStatusSchema = new mongoose.Schema<ProjectStatusFields>(
     nameKey: { type: String, required: true },
     type: { type: String, enum: PROJECT_STATUS_TYPES, required: true },
     position: { type: Number, required: true },
+    isDefault: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

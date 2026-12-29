@@ -36,5 +36,7 @@ describe('pesan error', () => {
       .toContain('Link verifikasi tidak valid');
     expect(getErrorMessage(new ApiError({ kind: 'http', status: 400, code: 'RESET_TOKEN_INVALID', message: 'x' })))
       .toContain('Link reset password tidak valid');
+    expect(getErrorMessage(new ApiError({ kind: 'forbidden', status: 403, code: 'PLAN_LIMIT_EXCEEDED', message: 'Paket Free hanya 1 workspace.' })))
+      .toBe('Paket Free hanya 1 workspace.');
   });
 });

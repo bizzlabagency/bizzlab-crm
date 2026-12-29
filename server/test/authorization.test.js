@@ -42,7 +42,7 @@ const send = (method, path, user, body) =>
 async function login(email) {
   const password = 'kata-sandi-panjang-1';
   await send('post', '/api/v1/auth/register', null, { name: 'Uji', email, password }).expect(202);
-  await User.updateOne({ email: email.toLowerCase() }, { $set: { emailVerifiedAt: new Date() } });
+  await User.updateOne({ email: email.toLowerCase() }, { $set: { emailVerifiedAt: new Date(), plan: 'pro' } });
   const res = await send('post', '/api/v1/auth/login', null, { email, password }).expect(200);
   return {
     id: res.body.user.id,

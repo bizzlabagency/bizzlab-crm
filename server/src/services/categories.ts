@@ -11,6 +11,7 @@ import { Project } from '../models/project.js';
 import { Prospect } from '../models/prospect.js';
 import { AppError } from '../utils/app-error.js';
 import { diffChanges, recordAudit } from './audit.js';
+import { assertCanAddCustomCategory } from './entitlements.js';
 import { lockWorkspace } from './workspace-lock.js';
 
 export const MAX_CATEGORIES_PER_SCOPE = 50;
@@ -210,6 +211,7 @@ export async function initializeDefaultCategories(input: {
       name,
       nameKey: toCategoryNameKey(name),
       position,
+      isDefault: true,
     }));
 
     await Category.insertMany(docs, { session });
@@ -248,6 +250,9 @@ export function createCategory(
       );
     }
 
+    const customCount = categories.filter((c) => !c.isDefault).length;
+    await assertCanAddCustomCategory(workspaceId, scope, customCount, session);
+
     const category: CategoryRecord = {
       _id: new mongoose.Types.ObjectId(),
       workspaceId: new mongoose.Types.ObjectId(workspaceId),
@@ -255,6 +260,7 @@ export function createCategory(
       name,
       nameKey,
       position: categories.length,
+      isDefault: false,
     };
 
     await Category.create([category], { session });

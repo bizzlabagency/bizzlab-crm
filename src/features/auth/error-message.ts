@@ -12,6 +12,9 @@ export function getErrorMessage(error: unknown): string {
   if (error.code === 'RESET_TOKEN_INVALID') {
     return 'Link reset password tidak valid atau sudah kedaluwarsa.';
   }
+  if (error.code === 'PLAN_LIMIT_EXCEEDED') {
+    return error.message || 'Batas paket Free telah tercapai. Upgrade ke Pro untuk melanjutkan.';
+  }
 
   // RBAC server. Role mungkin baru diubah dari sesi lain; daftar workspace
   // dimuat ulang otomatis (lihat access-sync).

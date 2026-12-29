@@ -50,16 +50,45 @@ export const resetPasswordFormSchema = z
     message: 'Password tidak sama',
   });
 
+export const updateProfileFormSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, 'Nama wajib diisi')
+    .max(100, 'Nama maksimal 100 karakter'),
+});
+
+export const changePasswordFormSchema = z
+  .object({
+    currentPassword: z
+      .string()
+      .min(1, 'Password saat ini wajib diisi')
+      .max(128, 'Password maksimal 128 karakter'),
+    newPassword,
+    confirmPassword: z.string().min(1, 'Ulangi password baru'),
+  })
+  .refine((v) => v.newPassword === v.confirmPassword, {
+    path: ['confirmPassword'],
+    message: 'Password baru tidak sama',
+  });
+
+export const userPlanSchema = z.enum(['free', 'pro']);
+
 export const userSchema = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string(),
   emailVerifiedAt: z.string().nullable().optional(),
+  plan: userPlanSchema.default('free'),
+  planExpiresAt: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 
+export type UserPlan = z.infer<typeof userPlanSchema>;
 export type User = z.infer<typeof userSchema>;
 export type LoginValues = z.infer<typeof loginFormSchema>;
 export type RegisterValues = z.infer<typeof registerFormSchema>;
 export type EmailOnlyValues = z.infer<typeof emailOnlyFormSchema>;
 export type ResetPasswordValues = z.infer<typeof resetPasswordFormSchema>;
+export type UpdateProfileValues = z.infer<typeof updateProfileFormSchema>;
+export type ChangePasswordValues = z.infer<typeof changePasswordFormSchema>;

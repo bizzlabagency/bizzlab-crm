@@ -10,6 +10,7 @@ import { FaqSection } from '@/features/landing/sections/FaqSection';
 import { FeaturesStickySection } from '@/features/landing/sections/FeaturesStickySection';
 import { HeroSection } from '@/features/landing/sections/HeroSection';
 import { HowItWorksSection } from '@/features/landing/sections/HowItWorksSection';
+import { PricingSection } from '@/features/landing/sections/PricingSection';
 import { ProblemSection } from '@/features/landing/sections/ProblemSection';
 import { SecurityWorkspaceSection } from '@/features/landing/sections/SecurityWorkspaceSection';
 import { SolutionSection } from '@/features/landing/sections/SolutionSection';
@@ -52,6 +53,7 @@ export function LandingPage() {
         <FeaturesStickySection reducedMotion={reducedMotion} />
         <HowItWorksSection reducedMotion={reducedMotion} />
         <SecurityWorkspaceSection reducedMotion={reducedMotion} />
+        <PricingSection />
         <FaqSection reducedMotion={reducedMotion} />
         <ClosingCtaAndFooter
           reducedMotion={reducedMotion}

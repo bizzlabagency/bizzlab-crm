@@ -4,6 +4,8 @@ export interface WorkspaceFields {
   name: string;
   slug: string;
   createdBy: Types.ObjectId;
+  // Pemilik paket (Billing Owner) yang menentukan status Free/Pro workspace ini.
+  ownerId?: Types.ObjectId;
   memberRevision?: number;
 }
 
@@ -16,13 +18,24 @@ const workspaceSchema = new mongoose.Schema<WorkspaceFields>(
       ref: 'User',
       required: true,
     },
+    ownerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+    },
     // Dinaikkan setiap perubahan anggota agar transaksi berurutan.
     memberRevision: { type: Number, default: 0 },
   },
   { timestamps: true },
 );
 
+workspaceSchema.index({ ownerId: 1 });
+workspaceSchema.index({ createdBy: 1 });
+
 export const Workspace = mongoose.model<WorkspaceFields>(
   'Workspace',
   workspaceSchema,
 );
+
+export const getWorkspaceOwnerId = (
+  workspace: Pick<WorkspaceFields, 'ownerId' | 'createdBy'>,
+): Types.ObjectId => workspace.ownerId ?? workspace.createdBy;

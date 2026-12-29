@@ -120,14 +120,14 @@ Completed Phases:
 - Phase 11: Production Hardening, Workspace Settings UI, Route Lazy-Loading/Code-Splitting & Frontend Tests.
 - Phase 12: Data Export (CSV with formula-injection neutralization) & Printable Billing Summary / Payment Receipts.
 - Phase 13 (V2 — Completed, commit `c36f655`): Brand Assets (`favicon.svg`, `public/brand/*`), Adaptive Root Entry (`RootEntry.tsx`), and Public Landing Page (`src/features/landing/` with GSAP + Lenis).
-- Phase 14 (V2 — Completed): Email Infrastructure (`ConsoleMailer` + `ResendMailer`), Mandatory Email Verification on Register (`POST /verify-email`, `#token=...`, resend cooldown, anti-enumeration & anti-squatting), Forgot/Reset Password (with full session revocation), and Workspace Invitation Emails.
+- Phase 14 (V2 — Completed, commit `62d9458`): Email Infrastructure (`ConsoleMailer` + `ResendMailer`), Mandatory Email Verification on Register (`POST /verify-email`, `#token=...`, resend cooldown, anti-enumeration & anti-squatting), Forgot/Reset Password (with full session revocation), and Workspace Invitation Emails.
+- Phase 15 (V2 — Completed): Account Settings (`/account`: profile, change password, logout all devices), Brand Completion (logo in sidebar & printable billing/receipts + `og:image`), Account-Level Free vs Pro Plan & Entitlements Engine (`User.plan`, `Workspace.ownerId`, `PlanEvent`, server-side anti-race-condition limits, graceful downgrade, `admin:set-plan` & `db:backfill-plan-fields` CLIs), `/billing` manual upgrade flow, `UpgradeModal`, and Landing Page `PricingSection` (`#harga`).
 
 ## 7. Upcoming Roadmap (V2 — Feature Maturity, Monetization & Production Deployment)
 
 Detailed plan: [ROADMAP_V2.md](./ROADMAP_V2.md).
 
 Active V2 sequence (target: `bizzlabcrm.com`, Railway Singapore, MongoDB Atlas Singapore, Resend, Account-level Free vs Pro Plan at Rp149.000/mo):
-- Phase 15: Account Settings (`/account`), Brand Completion (sidebar & print receipts), and Account-Level Plan/Entitlements System (Free vs Pro, `Workspace.ownerId`, server-side limits, `/billing` manual upgrade flow, `admin:set-plan` CLI, and Pricing Section on Landing Page).
 - Phase 16: Pro Theme System (Default Light for Free; Default, Dark & Pro themes for Pro Plan — server-side gated) & Pre-Launch Polish.
 - Phase 17: Production Packaging & Same-Origin Serving (`SERVE_WEB`, Helmet CSP tuned for Google Fonts/GSAP/print, multi-stage `Dockerfile`, `db:indexes` release step, CI Docker build check).
 - Phase 18: Cloud Infrastructure & Deployment (`bizzlabcrm.com` DNS/Cloudflare, MongoDB Atlas, Resend SPF/DKIM/DMARC, Railway Staging → Production).
