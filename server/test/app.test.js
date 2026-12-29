@@ -1,5 +1,8 @@
 
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { test } from 'node:test';
 import express from 'express';
 import mongoose from 'mongoose';
@@ -159,4 +162,69 @@ test('mongoose menetralkan operator injection dan menolak filter di luar schema'
     M.find({ workspace: 'x' }).exec(),
     /not in schema/,
   );
+});
+
+test('SERVE_WEB mem-parse boolean secara ketat dan menyajikan SPA, cache header, serta CSP', async () => {
+  const parsedFalse = loadEnv({
+    NODE_ENV: 'test',
+    MONGODB_URI: 'mongodb://127.0.0.1:27017/bizzlab_test',
+    SESSION_SECRET: 'bizzlab-test-only-secret-do-not-use-in-production-123456',
+    SERVE_WEB: 'false',
+  });
+  assert.equal(parsedFalse.SERVE_WEB, false);
+
+  const parsedTrue = loadEnv({
+    NODE_ENV: 'production',
+    MONGODB_URI: 'mongodb://127.0.0.1:27017/bizzlab_test',
+    SESSION_SECRET: 'bizzlab-test-only-secret-do-not-use-in-production-123456',
+    APP_PUBLIC_URL: 'https://bizzlabcrm.com',
+    SERVE_WEB: 'true',
+  });
+  assert.equal(parsedTrue.SERVE_WEB, true);
+
+  const tmpDir = mkdtempSync(path.join(os.tmpdir(), 'bizzlab-web-'));
+  try {
+    mkdirSync(path.join(tmpDir, 'assets'), { recursive: true });
+    mkdirSync(path.join(tmpDir, 'brand'), { recursive: true });
+    writeFileSync(path.join(tmpDir, 'index.html'), '<!doctype html><html><body>SPA OK</body></html>');
+    writeFileSync(path.join(tmpDir, 'assets', 'app-abc123.js'), 'console.log("ok");');
+    writeFileSync(path.join(tmpDir, 'brand', 'bizzlab-logo.png'), 'pngdata');
+
+    const app = build(true, {
+      NODE_ENV: 'production',
+      APP_PUBLIC_URL: 'https://bizzlabcrm.com',
+      SERVE_WEB: true,
+      WEB_DIST_DIR: tmpDir,
+    });
+
+    // Root & SPA deep-link melayani index.html dengan Cache-Control: no-cache dan CSP production.
+    const rootRes = await request(app).get('/').expect(200);
+    assert.match(rootRes.text, /SPA OK/);
+    assert.equal(rootRes.headers['cache-control'], 'no-cache');
+    assert.match(rootRes.headers['content-security-policy'], /fonts\.googleapis\.com/);
+    assert.match(rootRes.headers['content-security-policy'], /fonts\.gstatic\.com/);
+    assert.match(rootRes.headers['content-security-policy'], /frame-ancestors 'none'/);
+    assert.match(rootRes.headers['content-security-policy'], /upgrade-insecure-requests/);
+
+    const deepRes = await request(app).get('/prospects/12345').expect(200);
+    assert.match(deepRes.text, /SPA OK/);
+    assert.equal(deepRes.headers['cache-control'], 'no-cache');
+
+    // Hashed asset memakai immutable cache 1 tahun.
+    const assetRes = await request(app).get('/assets/app-abc123.js').expect(200);
+    assert.equal(assetRes.headers['cache-control'], 'public, max-age=31536000, immutable');
+
+    // Brand asset memakai cache 1 hari.
+    const brandRes = await request(app).get('/brand/bizzlab-logo.png').expect(200);
+    assert.equal(brandRes.headers['cache-control'], 'public, max-age=86400');
+
+    // API dan missing hashed asset tidak pernah jatuh ke SPA index.html.
+    const api404 = await request(app).get('/api/v1/tidak-ada').expect(404);
+    assert.equal(api404.body.error.code, 'NOT_FOUND');
+
+    const missingAsset = await request(app).get('/assets/hilang.js').expect(404);
+    assert.equal(missingAsset.body.error.code, 'NOT_FOUND');
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

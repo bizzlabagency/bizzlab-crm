@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
@@ -31,6 +33,31 @@ interface CreateAppOptions {
   logger: Logger;
   isReady: () => Promise<boolean>;
   mailer?: Mailer;
+}
+
+function buildHelmetOptions(env: AppEnv): Parameters<typeof helmet>[0] {
+  const isHttpsPublic =
+    env.NODE_ENV === 'production' && env.APP_PUBLIC_URL.startsWith('https://');
+
+  return {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
+        objectSrc: ["'none'"],
+        scriptSrc: ["'self'"],
+        scriptSrcAttr: ["'none'"],
+        // Dibutuhkan untuk Google Fonts stylesheet, animasi GSAP/Lenis, dan style inline bar/progress React.
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        connectSrc: ["'self'"],
+        upgradeInsecureRequests: isHttpsPublic ? [] : null,
+      },
+    },
+  };
 }
 
 export function createApp({
@@ -69,8 +96,8 @@ export function createApp({
     }),
   );
 
-  // Security headers.
-  app.use(helmet());
+  // Security headers (CSP disesuaikan untuk SPA, Google Fonts, GSAP, dan print).
+  app.use(helmet(buildHelmetOptions(env)));
 
   // CORS.
   app.use(
@@ -145,7 +172,59 @@ export function createApp({
     invitationRouter({ env }),
   );
 
-  // Route modul berikutnya dipasang di sini.
+  // Same-origin production serving untuk static build Vite (dist/).
+  if (env.SERVE_WEB) {
+    const webDir = env.WEB_DIST_DIR;
+    const indexHtmlPath = path.join(webDir, 'index.html');
+    const assetsDir = path.join(webDir, 'assets') + path.sep;
+    const brandDir = path.join(webDir, 'brand') + path.sep;
+
+    if (!existsSync(indexHtmlPath)) {
+      throw new Error(
+        `SERVE_WEB=true namun file frontend tidak ditemukan di ${indexHtmlPath}. Jalankan build web terlebih dahulu.`,
+      );
+    }
+
+    app.use(
+      express.static(webDir, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.startsWith(assetsDir)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            return;
+          }
+          if (
+            filePath.startsWith(brandDir) ||
+            path.basename(filePath) === 'favicon.svg'
+          ) {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+            return;
+          }
+          res.setHeader('Cache-Control', 'no-cache');
+        },
+      }),
+    );
+
+    // SPA fallback (aman untuk Express 5 tanpa wildcard path-to-regexp).
+    // Route /api/*, /health/*, dan file hilang di /assets/* tetap jatuh ke 404 JSON.
+    app.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        return next();
+      }
+      if (
+        req.path === '/api' ||
+        req.path.startsWith('/api/') ||
+        req.path === '/health' ||
+        req.path.startsWith('/health/') ||
+        req.path.startsWith('/assets/')
+      ) {
+        return next();
+      }
+
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(indexHtmlPath);
+    });
+  }
 
   // 404 handler.
   app.use(notFound);

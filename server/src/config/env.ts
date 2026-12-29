@@ -1,5 +1,18 @@
 
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { z } from 'zod';
+
+const DEFAULT_WEB_DIST_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../dist',
+);
+
+const envBoolean = z
+  .enum(['true', 'false', '1', '0'])
+  .default('false')
+  .transform((value) => value === 'true' || value === '1');
 
 const schema = z
   .object({
@@ -39,6 +52,8 @@ const schema = z
       .min(0)
       .max(600)
       .default(60),
+    SERVE_WEB: envBoolean,
+    WEB_DIST_DIR: z.string().trim().min(1).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.MAIL_PROVIDER === 'resend' && !data.RESEND_API_KEY) {
@@ -55,6 +70,9 @@ const schema = z
       /\/+$/,
       '',
     ),
+    WEB_DIST_DIR: data.WEB_DIST_DIR
+      ? path.resolve(data.WEB_DIST_DIR)
+      : DEFAULT_WEB_DIST_DIR,
   }));
 
 export type AppEnv = z.infer<typeof schema>;

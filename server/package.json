@@ -13,9 +13,12 @@
     "db:backfill-project-statuses": "npm run build && node --env-file-if-exists=.env scripts/backfill-project-statuses.js",
     "db:backfill-categories": "npm run build && node --env-file-if-exists=.env scripts/backfill-categories.js",
     "db:backfill-plan-fields": "npm run build && node --env-file-if-exists=.env scripts/backfill-plan-fields.js",
+    "db:backfill-plan-fields:prod": "node scripts/backfill-plan-fields.js",
     "admin:set-plan": "npm run build && node --env-file-if-exists=.env scripts/set-plan.js",
+    "admin:set-plan:prod": "node scripts/set-plan.js",
     "dev:reset-password": "npm run build && node --env-file-if-exists=.env scripts/reset-password.js",
-    "db:indexes": "npm run build && node --env-file-if-exists=.env scripts/create-indexes.js"
+    "db:indexes": "npm run build && node --env-file-if-exists=.env scripts/create-indexes.js",
+    "db:indexes:prod": "node scripts/create-indexes.js"
   },
   "keywords": [],
   "author": "",

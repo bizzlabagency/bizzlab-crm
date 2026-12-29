@@ -1,0 +1,32 @@
+# Git & agent metadata
+.git
+.github
+.agent
+.vscode
+.idea
+
+# Dependencies & build artifacts (dibangun ulang bersih di dalam Docker)
+node_modules
+server/node_modules
+dist
+server/dist
+build
+
+# Environment & secrets (tidak boleh pernah masuk image)
+.env
+.env.*
+server/.env
+server/.env.*
+
+# Raw design assets, docs, tests, logs
+Bizzlab Logo
+docs
+tests
+server/test
+*.log
+logs
+*.local
+*.sqlite
+*.db
+.DS_Store
+Thumbs.db

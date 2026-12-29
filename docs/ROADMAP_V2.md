@@ -132,7 +132,7 @@ Membawa BizzLab CRM dari V1 (fitur bisnis inti lengkap di lokal, Phase 1–12) m
 
 ---
 
-### Phase 17 — Production Packaging & Same-Origin Serving
+### Phase 17 — Production Packaging & Same-Origin Serving *(Completed)*
 **Tujuan:** Mengemas frontend + backend ke dalam 1 container production yang terverifikasi secara lokal dan di CI.
 
 **Ruang lingkup teknis:**
