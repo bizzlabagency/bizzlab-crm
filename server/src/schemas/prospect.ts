@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 const id = z.string().regex(/^[a-f0-9]{24}$/, 'ID tidak valid');
 
+const MAX_MONETARY_VALUE = 1_000_000_000_000_000;
+
 const fields = {
   name: z.string().trim().min(1).max(150),
   company: z.string().trim().max(150),
@@ -9,7 +11,7 @@ const fields = {
   phone: z.string().trim().max(30).regex(/^[0-9+()\-. ]*$/, 'Nomor telepon tidak valid'),
   stageId: id,
   categoryId: id,
-  value: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  value: z.number().int().min(0).max(MAX_MONETARY_VALUE),
   ownerId: id.nullable(),
   nextFollowUpAt: z.iso
     .datetime({ offset: true })

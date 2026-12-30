@@ -21,6 +21,7 @@ export interface UserFields {
   planExpiresAt: Date | null;
   theme?: UserTheme;
   planLockVersion?: number;
+  credentialVersion?: number;
 }
 
 // Struktur data User yang boleh dikirim ke client.
@@ -92,6 +93,13 @@ const userSchema = new mongoose.Schema<UserFields>(
 
     // Counter lock internal untuk transaksi pembuatan workspace anti race-condition.
     planLockVersion: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+
+    // Dinaikkan setiap kali kredensial berubah agar token verifikasi lama otomatis tidak valid.
+    credentialVersion: {
       type: Number,
       default: 0,
       select: false,

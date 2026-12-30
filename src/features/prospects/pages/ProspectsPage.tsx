@@ -141,11 +141,11 @@ function Prospects() {
             <>
               <Link to="/pipeline" className="text-sm font-medium text-primary underline">Kelola pipeline</Link>
               <Link to="/categories?scope=prospect" className="text-sm font-medium text-primary underline">Kelola kategori</Link>
+              <Button variant="secondary" isLoading={exporting} onClick={() => void exportCsv()}>
+                Export CSV
+              </Button>
             </>
           )}
-          <Button variant="secondary" isLoading={exporting} onClick={() => void exportCsv()}>
-            Export CSV
-          </Button>
           <Button disabled={!stages.data?.length} onClick={() => open('new')}>Tambah prospek</Button>
         </div>
       </div>

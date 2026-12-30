@@ -157,11 +157,11 @@ function Projects() {
               <Link to="/categories?scope=project" className="text-sm font-medium text-primary underline">
                 Kelola kategori
               </Link>
+              <Button variant="secondary" isLoading={exporting} onClick={() => void exportCsv()}>
+                Export CSV
+              </Button>
             </>
           )}
-          <Button variant="secondary" isLoading={exporting} onClick={() => void exportCsv()}>
-            Export CSV
-          </Button>
           <Button disabled={!statuses.data?.length} onClick={() => open('new')}>
             Tambah proyek
           </Button>

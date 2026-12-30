@@ -98,6 +98,13 @@ export function createApp({
 
   // Security headers (CSP disesuaikan untuk SPA, Google Fonts, GSAP, dan print).
   app.use(helmet(buildHelmetOptions(env)));
+  app.use((_req, res, next) => {
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    );
+    next();
+  });
 
   // CORS.
   app.use(

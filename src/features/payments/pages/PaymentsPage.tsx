@@ -87,9 +87,11 @@ function Payments() {
           <Link to="/projects" className="text-sm font-medium text-primary underline">
             Buka proyek
           </Link>
-          <Button variant="secondary" isLoading={exporting} onClick={() => void exportCsv()}>
-            Export CSV
-          </Button>
+          {active.role !== 'member' && (
+            <Button variant="secondary" isLoading={exporting} onClick={() => void exportCsv()}>
+              Export CSV
+            </Button>
+          )}
         </div>
       </div>
 

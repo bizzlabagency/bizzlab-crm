@@ -4,6 +4,8 @@ import { PROJECT_CATEGORIES, type ProjectCategory } from '../models/project.js';
 
 const id = z.string().regex(/^[a-f0-9]{24}$/, 'ID tidak valid');
 
+const MAX_MONETARY_VALUE = 1_000_000_000_000_000;
+
 const fields = {
   name: z.string().trim().min(1).max(150),
   company: z.string().trim().max(150),
@@ -11,7 +13,7 @@ const fields = {
   statusId: id,
   categoryId: id,
   category: z.enum(PROJECT_CATEGORIES),
-  value: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+  value: z.number().int().min(0).max(MAX_MONETARY_VALUE),
   ownerId: id.nullable(),
 };
 

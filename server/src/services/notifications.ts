@@ -16,6 +16,12 @@ import type {
 import { AppError } from '../utils/app-error.js';
 
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const MAX_FOLLOW_UPS = 200;
+const MAX_NOTIFICATION_TITLE = 160;
+const MAX_NOTIFICATION_BODY = 500;
+
+const truncate = (value: string, max: number): string =>
+  value.length <= max ? value : `${value.slice(0, max - 1)}…`;
 
 type NotificationRecord = NotificationFields & {
   _id: Types.ObjectId;
@@ -72,8 +78,8 @@ export async function notifyUser(
         recipientId,
         actorId,
         type,
-        title,
-        body,
+        title: truncate(title.trim(), MAX_NOTIFICATION_TITLE),
+        body: truncate(body.trim(), MAX_NOTIFICATION_BODY),
         targetPath,
       },
     ],
@@ -113,6 +119,7 @@ export async function listFollowUps(
 
   const prospects = await Prospect.find(filter)
     .sort({ nextFollowUpAt: 1, _id: 1 })
+    .limit(MAX_FOLLOW_UPS)
     .select('_id name company stageId ownerId nextFollowUpAt value version')
     .lean<FollowUpProspectRow[]>();
 

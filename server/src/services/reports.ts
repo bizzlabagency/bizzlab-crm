@@ -1,31 +1,20 @@
-import mongoose, { type Types } from 'mongoose';
+import mongoose, { type PipelineStage, type Types } from 'mongoose';
 
 import { AuditLog, type AuditLogFields } from '../models/audit-log.js';
 import { Category, type CategoryFields } from '../models/category.js';
-import { Payment, type PaymentFields, type PaymentMethod } from '../models/payment.js';
-import { Project, type ProjectFields } from '../models/project.js';
+import { Payment, type PaymentMethod } from '../models/payment.js';
+import { Project } from '../models/project.js';
 import { ProjectStatus, type ProjectStatusFields } from '../models/project-status.js';
-import { Prospect, type ProspectFields } from '../models/prospect.js';
+import { Prospect } from '../models/prospect.js';
 import { Stage, type StageFields } from '../models/stage.js';
 import { User } from '../models/user.js';
 import type { DashboardReportQuery, ReportRange } from '../schemas/report.js';
-import { computePaymentSummary } from './payments.js';
 
 type StageRow = Pick<StageFields, 'name' | 'type' | 'position'> & { _id: Types.ObjectId };
 type CategoryRow = Pick<CategoryFields, 'scope' | 'name' | 'position'> & {
   _id: Types.ObjectId;
 };
-type ProspectRow = Pick<ProspectFields, 'name' | 'stageId' | 'categoryId' | 'value'> & {
-  _id: Types.ObjectId;
-};
 type ProjectStatusRow = Pick<ProjectStatusFields, 'name' | 'type' | 'position'> & {
-  _id: Types.ObjectId;
-};
-type ProjectRow = Pick<
-  ProjectFields,
-  'name' | 'statusId' | 'categoryId' | 'category' | 'value' | 'prospectId'
-> & { _id: Types.ObjectId };
-type PaymentRow = Pick<PaymentFields, 'projectId' | 'amount' | 'paidAt' | 'method'> & {
   _id: Types.ObjectId;
 };
 type AuditRow = AuditLogFields & { _id: Types.ObjectId };
@@ -37,6 +26,8 @@ const BUSINESS_ENTITY_TYPES = [
   'stage',
   'project_status',
 ];
+
+const RECENT_AUDIT_LIMIT = 10;
 
 const toYearMonth = (date: Date): string => date.toISOString().slice(0, 7);
 
@@ -71,29 +62,30 @@ function pickNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+const isObjectId = (value: string): boolean => /^[a-f0-9]{24}$/i.test(value);
+
 export async function getDashboardReport(
   workspaceId: string,
   { range }: DashboardReportQuery,
 ) {
   const now = new Date();
   const since = rangeStart(range, now);
+  const wsObjectId = new mongoose.Types.ObjectId(workspaceId);
 
-  const auditFilter: Record<string, unknown> = {
+  const auditMatch: Record<string, unknown> = {
+    workspaceId: wsObjectId,
+    entityType: { $in: BUSINESS_ENTITY_TYPES },
+    ...(since ? { createdAt: { $gte: since } } : {}),
+  };
+
+  const auditFindFilter: Record<string, unknown> = {
     workspaceId,
     entityType: mongoose.trusted({ $in: BUSINESS_ENTITY_TYPES }),
     ...(since ? { createdAt: mongoose.trusted({ $gte: since }) } : {}),
   };
 
-  const [
-    stages,
-    categories,
-    prospects,
-    projectStatuses,
-    projects,
-    convertedProjects,
-    allActivePayments,
-    auditLogs,
-  ] = await Promise.all([
+  // Lookup referensi berukuran kecil (dibatasi <= 30-50 per workspace).
+  const [stages, categories, projectStatuses] = await Promise.all([
     Stage.find({ workspaceId })
       .sort({ position: 1 })
       .select('_id name type position')
@@ -102,30 +94,310 @@ export async function getDashboardReport(
       .sort({ scope: 1, position: 1 })
       .select('_id scope name position')
       .lean<CategoryRow[]>(),
-    Prospect.find({ workspaceId, deletedAt: null })
-      .select('_id name stageId categoryId value')
-      .lean<ProspectRow[]>(),
     ProjectStatus.find({ workspaceId })
       .sort({ position: 1 })
       .select('_id name type position')
       .lean<ProjectStatusRow[]>(),
-    Project.find({ workspaceId, deletedAt: null })
-      .select('_id name statusId categoryId category value prospectId')
-      .lean<ProjectRow[]>(),
-    Project.find({ workspaceId, prospectId: mongoose.trusted({ $ne: null }) })
-      .select('prospectId')
-      .lean<Array<{ prospectId: Types.ObjectId | null }>>(),
-    Payment.find({ workspaceId, deletedAt: null })
-      .select('_id projectId amount paidAt method')
-      .lean<PaymentRow[]>(),
-    AuditLog.find(auditFilter)
-      .sort({ createdAt: -1, _id: -1 })
-      .lean<AuditRow[]>(),
   ]);
+
+  const wonStageIds = stages.filter((s) => s.type === 'won').map((s) => s._id);
+  const activeStatusIds = projectStatuses
+    .filter((s) => s.type === 'active')
+    .map((s) => s._id);
+
+  // Agregasi seluruh metrik di MongoDB agar memori Node.js tetap O(1) terhadap jumlah data.
+  const prospectPipeline: PipelineStage[] = [
+    { $match: { workspaceId: wsObjectId, deletedAt: null } },
+    {
+      $facet: {
+        byStage: [
+          {
+            $group: {
+              _id: '$stageId',
+              count: { $sum: 1 },
+              totalValue: { $sum: '$value' },
+            },
+          },
+        ],
+        byCategory: [
+          { $match: { categoryId: { $ne: null } } },
+          {
+            $group: {
+              _id: '$categoryId',
+              count: { $sum: 1 },
+              totalValue: { $sum: '$value' },
+            },
+          },
+        ],
+        unconvertedWon:
+          wonStageIds.length > 0
+            ? [
+                { $match: { stageId: { $in: wonStageIds } } },
+                {
+                  $lookup: {
+                    from: Project.collection.name,
+                    let: { pid: '$_id' },
+                    pipeline: [
+                      {
+                        $match: {
+                          $expr: {
+                            $and: [
+                              { $eq: ['$workspaceId', wsObjectId] },
+                              { $eq: ['$prospectId', '$$pid'] },
+                            ],
+                          },
+                        },
+                      },
+                      { $project: { _id: 1 } },
+                      { $limit: 1 },
+                    ],
+                    as: 'converted',
+                  },
+                },
+                { $match: { converted: { $size: 0 } } },
+                { $count: 'count' },
+              ]
+            : [{ $limit: 0 }],
+      },
+    },
+  ];
+
+  const projectPipeline: PipelineStage[] = [
+    { $match: { workspaceId: wsObjectId, deletedAt: null } },
+    {
+      $lookup: {
+        from: Payment.collection.name,
+        let: { pid: '$_id' },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $and: [
+                  { $eq: ['$workspaceId', wsObjectId] },
+                  { $eq: ['$projectId', '$$pid'] },
+                  { $eq: ['$deletedAt', null] },
+                ],
+              },
+            },
+          },
+          { $group: { _id: null, totalPaid: { $sum: '$amount' } } },
+        ],
+        as: 'payAgg',
+      },
+    },
+    {
+      $addFields: {
+        rawPaid: { $ifNull: [{ $arrayElemAt: ['$payAgg.totalPaid', 0] }, 0] },
+      },
+    },
+    {
+      $addFields: {
+        isNaPayment: {
+          $or: [{ $eq: ['$category', 'pro_bono'] }, { $eq: ['$value', 0] }],
+        },
+        clampedPaid: { $max: [0, '$rawPaid'] },
+      },
+    },
+    {
+      $addFields: {
+        effectivePaid: { $cond: ['$isNaPayment', 0, '$clampedPaid'] },
+        outstanding: {
+          $cond: [
+            '$isNaPayment',
+            0,
+            { $max: [0, { $subtract: ['$value', '$clampedPaid'] }] },
+          ],
+        },
+        paymentStatus: {
+          $cond: [
+            '$isNaPayment',
+            'n_a',
+            {
+              $cond: [
+                { $eq: ['$clampedPaid', 0] },
+                'unpaid',
+                {
+                  $cond: [{ $lt: ['$clampedPaid', '$value'] }, 'partial', 'paid'],
+                },
+              ],
+            },
+          ],
+        },
+      },
+    },
+    {
+      $facet: {
+        overview: [
+          {
+            $group: {
+              _id: null,
+              totalProjectsCount: { $sum: 1 },
+              activeProjectsCount: {
+                $sum: {
+                  $cond: [{ $in: ['$statusId', activeStatusIds] }, 1, 0],
+                },
+              },
+              regularProjectsCount: {
+                $sum: { $cond: [{ $eq: ['$category', 'pro_bono'] }, 0, 1] },
+              },
+              regularProjectsValue: {
+                $sum: {
+                  $cond: [{ $eq: ['$category', 'pro_bono'] }, 0, '$value'],
+                },
+              },
+              proBonoProjectsCount: {
+                $sum: { $cond: [{ $eq: ['$category', 'pro_bono'] }, 1, 0] },
+              },
+              convertedProjectsCount: {
+                $sum: { $cond: [{ $ne: ['$prospectId', null] }, 1, 0] },
+              },
+              totalProjectValue: { $sum: '$value' },
+              totalPaid: { $sum: '$effectivePaid' },
+              totalOutstanding: { $sum: '$outstanding' },
+            },
+          },
+        ],
+        byStatus: [
+          {
+            $group: {
+              _id: '$statusId',
+              count: { $sum: 1 },
+              totalValue: { $sum: '$value' },
+            },
+          },
+        ],
+        byBusinessCategory: [
+          { $match: { categoryId: { $ne: null } } },
+          {
+            $group: {
+              _id: '$categoryId',
+              count: { $sum: 1 },
+              totalValue: { $sum: '$value' },
+            },
+          },
+        ],
+        byPaymentStatus: [
+          {
+            $group: {
+              _id: '$paymentStatus',
+              count: { $sum: 1 },
+            },
+          },
+        ],
+      },
+    },
+  ];
+
+  const revenuePipeline: PipelineStage[] = [
+    {
+      $match: {
+        workspaceId: wsObjectId,
+        deletedAt: null,
+        ...(since ? { paidAt: { $gte: since } } : {}),
+      },
+    },
+    {
+      $lookup: {
+        from: Project.collection.name,
+        let: { pid: '$projectId' },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $and: [
+                  { $eq: ['$_id', '$$pid'] },
+                  { $eq: ['$workspaceId', wsObjectId] },
+                  { $eq: ['$deletedAt', null] },
+                ],
+              },
+            },
+          },
+          { $project: { _id: 1 } },
+          { $limit: 1 },
+        ],
+        as: 'activeProject',
+      },
+    },
+    { $match: { activeProject: { $ne: [] } } },
+    {
+      $facet: {
+        totals: [
+          {
+            $group: {
+              _id: null,
+              periodPaidTotal: { $sum: '$amount' },
+              periodPaymentCount: { $sum: 1 },
+            },
+          },
+        ],
+        byMethod: [
+          {
+            $group: {
+              _id: '$method',
+              count: { $sum: 1 },
+              totalAmount: { $sum: '$amount' },
+            },
+          },
+        ],
+        monthlyTrend: [
+          {
+            $group: {
+              _id: {
+                $dateToString: {
+                  format: '%Y-%m',
+                  date: '$paidAt',
+                  timezone: 'UTC',
+                },
+              },
+              totalAmount: { $sum: '$amount' },
+              paymentCount: { $sum: 1 },
+            },
+          },
+        ],
+      },
+    },
+  ];
+
+  const [prospectAggResult, projectAggResult, revenueAggResult, auditActionCounts, recentLogs] =
+    await Promise.all([
+      Prospect.aggregate<{
+        byStage: Array<{ _id: Types.ObjectId; count: number; totalValue: number }>;
+        byCategory: Array<{ _id: Types.ObjectId; count: number; totalValue: number }>;
+        unconvertedWon: Array<{ count: number }>;
+      }>(prospectPipeline),
+      Project.aggregate<{
+        overview: Array<{
+          totalProjectsCount: number;
+          activeProjectsCount: number;
+          regularProjectsCount: number;
+          regularProjectsValue: number;
+          proBonoProjectsCount: number;
+          convertedProjectsCount: number;
+          totalProjectValue: number;
+          totalPaid: number;
+          totalOutstanding: number;
+        }>;
+        byStatus: Array<{ _id: Types.ObjectId; count: number; totalValue: number }>;
+        byBusinessCategory: Array<{ _id: Types.ObjectId; count: number; totalValue: number }>;
+        byPaymentStatus: Array<{ _id: 'unpaid' | 'partial' | 'paid' | 'n_a'; count: number }>;
+      }>(projectPipeline),
+      Payment.aggregate<{
+        totals: Array<{ periodPaidTotal: number; periodPaymentCount: number }>;
+        byMethod: Array<{ _id: PaymentMethod; count: number; totalAmount: number }>;
+        monthlyTrend: Array<{ _id: string; totalAmount: number; paymentCount: number }>;
+      }>(revenuePipeline),
+      AuditLog.aggregate<{ _id: string; count: number }>([
+        { $match: auditMatch },
+        { $group: { _id: '$action', count: { $sum: 1 } } },
+      ]),
+      AuditLog.find(auditFindFilter)
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(RECENT_AUDIT_LIMIT)
+        .lean<AuditRow[]>(),
+    ]);
 
   // 1. Sales Pipeline Reporting
   const stageById = new Map(stages.map((s) => [s._id.toString(), s]));
-  const prospectById = new Map(prospects.map((p) => [p._id.toString(), p]));
   const prospectCategoryMap = new Map(
     categories
       .filter((c) => c.scope === 'prospect')
@@ -167,49 +439,42 @@ export async function getDashboardReport(
     ]),
   );
 
+  const prospectFacet = prospectAggResult[0];
   let activeProspectsCount = 0;
   let activeProspectsValue = 0;
   let wonProspectsCount = 0;
   let lostProspectsCount = 0;
-  let unconvertedWonCount = 0;
-  const convertedProspectIds = new Set(
-    convertedProjects.flatMap((p) => (p.prospectId ? [p.prospectId.toString()] : [])),
-  );
+  const unconvertedWonCount = prospectFacet?.unconvertedWon[0]?.count ?? 0;
   const wonStageId = stages.find((s) => s.type === 'won')?._id.toString() ?? null;
 
-  for (const prospect of prospects) {
-    const sid = prospect.stageId.toString();
+  for (const row of prospectFacet?.byStage ?? []) {
+    const sid = row._id.toString();
     const bucket = pipelineMap.get(sid);
     if (bucket) {
-      bucket.count += 1;
-      bucket.totalValue += prospect.value;
-    }
-
-    if (prospect.categoryId) {
-      const catBucket = prospectCategoryMap.get(prospect.categoryId.toString());
-      if (catBucket) {
-        catBucket.count += 1;
-        catBucket.totalValue += prospect.value;
-      }
+      bucket.count = row.count;
+      bucket.totalValue = row.totalValue;
     }
 
     const stage = stageById.get(sid);
     if (stage?.type === 'open') {
-      activeProspectsCount += 1;
-      activeProspectsValue += prospect.value;
+      activeProspectsCount += row.count;
+      activeProspectsValue += row.totalValue;
     } else if (stage?.type === 'won') {
-      wonProspectsCount += 1;
-      if (!convertedProspectIds.has(prospect._id.toString())) {
-        unconvertedWonCount += 1;
-      }
+      wonProspectsCount += row.count;
     } else if (stage?.type === 'lost') {
-      lostProspectsCount += 1;
+      lostProspectsCount += row.count;
+    }
+  }
+
+  for (const row of prospectFacet?.byCategory ?? []) {
+    const catBucket = prospectCategoryMap.get(row._id.toString());
+    if (catBucket) {
+      catBucket.count = row.count;
+      catBucket.totalValue = row.totalValue;
     }
   }
 
   // 2. Project Performance & Financial Snapshot
-  const statusById = new Map(projectStatuses.map((s) => [s._id.toString(), s]));
-  const projectById = new Map(projects.map((p) => [p._id.toString(), p]));
   const statusMap = new Map(
     projectStatuses.map((s) => [
       s._id.toString(),
@@ -223,24 +488,33 @@ export async function getDashboardReport(
     ]),
   );
 
-  // Hanya pembayaran yang terkait proyek aktif (tidak di-soft-delete).
-  const activePayments = allActivePayments.filter((pay) =>
-    projectById.has(pay.projectId.toString()),
-  );
-  const paidByProject = new Map<string, number>();
-  for (const pay of activePayments) {
-    const pid = pay.projectId.toString();
-    paidByProject.set(pid, (paidByProject.get(pid) ?? 0) + pay.amount);
+  const projectFacet = projectAggResult[0];
+  const projOverview = projectFacet?.overview[0];
+  const totalProjectsCount = projOverview?.totalProjectsCount ?? 0;
+  const activeProjectsCount = projOverview?.activeProjectsCount ?? 0;
+  const regularProjectsCount = projOverview?.regularProjectsCount ?? 0;
+  const regularProjectsValue = projOverview?.regularProjectsValue ?? 0;
+  const proBonoProjectsCount = projOverview?.proBonoProjectsCount ?? 0;
+  const convertedProjectsCount = projOverview?.convertedProjectsCount ?? 0;
+  const totalProjectValue = projOverview?.totalProjectValue ?? 0;
+  const totalPaid = projOverview?.totalPaid ?? 0;
+  const totalOutstanding = projOverview?.totalOutstanding ?? 0;
+
+  for (const row of projectFacet?.byStatus ?? []) {
+    const bucket = statusMap.get(row._id.toString());
+    if (bucket) {
+      bucket.count = row.count;
+      bucket.totalValue = row.totalValue;
+    }
   }
 
-  let activeProjectsCount = 0;
-  let regularProjectsCount = 0;
-  let regularProjectsValue = 0;
-  let proBonoProjectsCount = 0;
-  let convertedProjectsCount = 0;
-  let totalProjectValue = 0;
-  let totalPaid = 0;
-  let totalOutstanding = 0;
+  for (const row of projectFacet?.byBusinessCategory ?? []) {
+    const bucket = projectCategoryMap.get(row._id.toString());
+    if (bucket) {
+      bucket.count = row.count;
+      bucket.totalValue = row.totalValue;
+    }
+  }
 
   const byPaymentStatus = {
     unpaid: 0,
@@ -248,112 +522,104 @@ export async function getDashboardReport(
     paid: 0,
     n_a: 0,
   };
-
-  for (const project of projects) {
-    const pid = project._id.toString();
-    const statusId = project.statusId.toString();
-    const statusBucket = statusMap.get(statusId);
-    if (statusBucket) {
-      statusBucket.count += 1;
-      statusBucket.totalValue += project.value;
-    }
-
-    if (project.categoryId) {
-      const catBucket = projectCategoryMap.get(project.categoryId.toString());
-      if (catBucket) {
-        catBucket.count += 1;
-        catBucket.totalValue += project.value;
-      }
-    }
-
-    const status = statusById.get(statusId);
-    if (status?.type === 'active') activeProjectsCount += 1;
-    if (project.prospectId) convertedProjectsCount += 1;
-
-    if (project.category === 'pro_bono') {
-      proBonoProjectsCount += 1;
-    } else {
-      regularProjectsCount += 1;
-      regularProjectsValue += project.value;
-    }
-
-    const financial = computePaymentSummary(project, paidByProject.get(pid) ?? 0);
-    totalProjectValue += project.value;
-    totalPaid += financial.totalPaid;
-    totalOutstanding += financial.outstandingBalance;
-    byPaymentStatus[financial.paymentStatus] += 1;
+  for (const row of projectFacet?.byPaymentStatus ?? []) {
+    byPaymentStatus[row._id] = row.count;
   }
 
   // 3. Revenue & Payment Reports (mengikuti filter range)
-  const periodPayments = since
-    ? activePayments.filter((pay) => pay.paidAt.getTime() >= since.getTime())
-    : activePayments;
+  const revenueFacet = revenueAggResult[0];
+  const periodPaidTotal = revenueFacet?.totals[0]?.periodPaidTotal ?? 0;
+  const periodPaymentCount = revenueFacet?.totals[0]?.periodPaymentCount ?? 0;
 
-  let periodPaidTotal = 0;
-  const methodTotals = new Map<PaymentMethod, { method: PaymentMethod; count: number; totalAmount: number }>();
-  const monthTotals = new Map<string, { month: string; totalAmount: number; paymentCount: number }>();
+  const byMethod = (revenueFacet?.byMethod ?? [])
+    .map((row) => ({
+      method: row._id,
+      count: row.count,
+      totalAmount: row.totalAmount,
+    }))
+    .sort((a, b) => b.totalAmount - a.totalAmount || a.method.localeCompare(b.method));
 
+  const monthTotals = new Map<
+    string,
+    { month: string; totalAmount: number; paymentCount: number }
+  >();
   if (range === '12m') {
     for (const month of buildTwelveMonthKeys(now)) {
       monthTotals.set(month, { month, totalAmount: 0, paymentCount: 0 });
     }
   }
-
-  for (const pay of periodPayments) {
-    periodPaidTotal += pay.amount;
-
-    const methodEntry = methodTotals.get(pay.method) ?? {
-      method: pay.method,
-      count: 0,
-      totalAmount: 0,
-    };
-    methodEntry.count += 1;
-    methodEntry.totalAmount += pay.amount;
-    methodTotals.set(pay.method, methodEntry);
-
-    const month = toYearMonth(pay.paidAt);
-    const monthEntry = monthTotals.get(month) ?? {
-      month,
-      totalAmount: 0,
-      paymentCount: 0,
-    };
-    monthEntry.totalAmount += pay.amount;
-    monthEntry.paymentCount += 1;
-    monthTotals.set(month, monthEntry);
+  for (const row of revenueFacet?.monthlyTrend ?? []) {
+    monthTotals.set(row._id, {
+      month: row._id,
+      totalAmount: row.totalAmount,
+      paymentCount: row.paymentCount,
+    });
   }
-
-  const byMethod = [...methodTotals.values()].sort(
-    (a, b) => b.totalAmount - a.totalAmount || a.method.localeCompare(b.method),
-  );
   const monthlyTrend = [...monthTotals.values()].sort((a, b) =>
     a.month.localeCompare(b.month),
   );
 
   // 4. Business Activity Insights (mengikuti filter range)
+  let totalEvents = 0;
   let prospectsCreated = 0;
   let projectsCreated = 0;
   let prospectsConverted = 0;
   let paymentsRecorded = 0;
 
-  for (const log of auditLogs) {
-    if (log.action === 'prospect.created') prospectsCreated += 1;
-    else if (log.action === 'project.created') projectsCreated += 1;
-    else if (log.action === 'prospect.converted') prospectsConverted += 1;
-    else if (log.action === 'payment.created') paymentsRecorded += 1;
+  for (const row of auditActionCounts) {
+    totalEvents += row.count;
+    if (row._id === 'prospect.created') prospectsCreated = row.count;
+    else if (row._id === 'project.created') projectsCreated = row.count;
+    else if (row._id === 'prospect.converted') prospectsConverted = row.count;
+    else if (row._id === 'payment.created') paymentsRecorded = row.count;
   }
 
-  const recentLogs = auditLogs.slice(0, 10);
+  // Hanya ambil nama prospek, proyek, dan aktor yang muncul di 10 log terakhir.
   const actorIds = new Set<string>();
+  const recentProspectIds = new Set<string>();
+  const recentProjectIds = new Set<string>();
+
   for (const log of recentLogs) {
     if (log.actorId) actorIds.add(log.actorId.toString());
+    if (log.entityType === 'prospect') {
+      recentProspectIds.add(log.entityId.toString());
+    } else if (log.entityType === 'project') {
+      recentProjectIds.add(log.entityId.toString());
+    } else if (log.entityType === 'payment') {
+      const pid = pickString(log.metadata.projectId);
+      if (pid && isObjectId(pid)) recentProjectIds.add(pid);
+    }
   }
-  const users =
+
+  const [users, recentProspects, recentProjects] = await Promise.all([
     actorIds.size > 0
-      ? await User.find({ _id: mongoose.trusted({ $in: [...actorIds] }) })
+      ? User.find({ _id: mongoose.trusted({ $in: [...actorIds] }) })
           .select('name')
           .lean()
-      : [];
+      : [],
+    recentProspectIds.size > 0
+      ? Prospect.find({
+          workspaceId,
+          deletedAt: null,
+          _id: mongoose.trusted({ $in: [...recentProspectIds] }),
+        })
+          .select('_id name')
+          .lean<Array<{ _id: Types.ObjectId; name: string }>>()
+      : [],
+    recentProjectIds.size > 0
+      ? Project.find({
+          workspaceId,
+          deletedAt: null,
+          _id: mongoose.trusted({ $in: [...recentProjectIds] }),
+        })
+          .select('_id name')
+          .lean<Array<{ _id: Types.ObjectId; name: string }>>()
+      : [],
+  ]);
+
   const userNames = new Map(users.map((u) => [String(u._id), u.name]));
+  const prospectById = new Map(recentProspects.map((p) => [p._id.toString(), p]));
+  const projectById = new Map(recentProjects.map((p) => [p._id.toString(), p]));
 
   const recent = recentLogs.map((log) => {
     const entityId = log.entityId.toString();
@@ -420,7 +686,7 @@ export async function getDashboardReport(
       lostProspectsCount,
       winRate: roundPercent(wonProspectsCount, wonProspectsCount + lostProspectsCount),
       activeProjectsCount,
-      totalProjectsCount: projects.length,
+      totalProjectsCount,
       regularProjectsCount,
       proBonoProjectsCount,
       totalProjectValue,
@@ -461,13 +727,13 @@ export async function getDashboardReport(
     },
     revenue: {
       periodPaidTotal,
-      periodPaymentCount: periodPayments.length,
+      periodPaymentCount,
       byMethod,
       monthlyTrend,
     },
     activity: {
       summary: {
-        totalEvents: auditLogs.length,
+        totalEvents,
         prospectsCreated,
         projectsCreated,
         prospectsConverted,

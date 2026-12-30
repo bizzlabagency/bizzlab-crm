@@ -24,9 +24,17 @@ export async function issueAuthToken(input: {
   userId: Types.ObjectId;
   purpose: AuthTokenPurpose;
   ttlMinutes: number;
+  credentialVersion?: number;
   session?: ClientSession;
 }): Promise<IssuedAuthToken> {
-  const { secret, userId, purpose, ttlMinutes, session } = input;
+  const {
+    secret,
+    userId,
+    purpose,
+    ttlMinutes,
+    credentialVersion = 0,
+    session,
+  } = input;
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + ttlMinutes * 60_000);
 
@@ -43,6 +51,7 @@ export async function issueAuthToken(input: {
         userId,
         purpose,
         tokenHash: hashAuthToken(secret, purpose, token),
+        credentialVersion,
         expiresAt,
         usedAt: null,
       },
@@ -99,6 +108,21 @@ export async function isWithinTokenCooldown(input: {
   }
 
   return Date.now() - latest.createdAt.getTime() < cooldownSeconds * 1000;
+}
+
+export async function hasActiveAuthToken(input: {
+  userId: Types.ObjectId;
+  purpose: AuthTokenPurpose;
+}): Promise<boolean> {
+  const { userId, purpose } = input;
+  const existing = await AuthToken.exists({
+    userId,
+    purpose,
+    usedAt: null,
+    expiresAt: mongoose.trusted({ $gt: new Date() }),
+  });
+
+  return Boolean(existing);
 }
 
 export async function invalidateUserTokens(

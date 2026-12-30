@@ -18,6 +18,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm run lint
       - run: npm test
       - run: npm run build
@@ -41,6 +42,7 @@ jobs:
           for i in $(seq 30); do docker exec mongo mongosh --quiet --eval 'db.adminCommand("ping")' && break; sleep 2; done
           docker exec mongo mongosh --quiet --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"127.0.0.1:27017"}]})'
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm run build
       # Berurutan: semua file test memakai satu server MongoDB.

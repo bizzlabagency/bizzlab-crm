@@ -68,7 +68,7 @@ async function login(email) {
 }
 
 describe('csv export dan formula injection', () => {
-  let owner, member, outsider, workspaceId, base;
+  let owner, admin, member, outsider, workspaceId, base;
 
   before(async () => {
     await connectDatabase(env, logger);
@@ -78,6 +78,7 @@ describe('csv export dan formula injection', () => {
     for (const model of models) await model.createIndexes();
 
     owner = await login('owner@export.test');
+    admin = await login('admin@export.test');
     member = await login('member@export.test');
     outsider = await login('luar@export.test');
   });
@@ -99,7 +100,10 @@ describe('csv export dan formula injection', () => {
     const res = await send('post', BASE, owner, { name: 'Studio Export' }).expect(201);
     workspaceId = res.body.workspace.id;
     base = `${BASE}/${workspaceId}`;
-    await Membership.create({ workspaceId, userId: member.id, role: 'member' });
+    await Membership.create([
+      { workspaceId, userId: admin.id, role: 'admin' },
+      { workspaceId, userId: member.id, role: 'member' },
+    ]);
   });
 
   after(async () => {
@@ -148,8 +152,13 @@ describe('csv export dan formula injection', () => {
       paidAt: new Date().toISOString(),
     }).expect(201);
 
-    // Export prospects (member boleh baca/export).
-    const prospectsRes = await send('get', `${base}/exports/prospects`, member).expect(200);
+    // Member ditolak 403 untuk semua ekspor CSV massal.
+    await send('get', `${base}/exports/prospects`, member).expect(403);
+    await send('get', `${base}/exports/projects`, member).expect(403);
+    await send('get', `${base}/exports/payments`, member).expect(403);
+
+    // Export prospects (owner & admin diizinkan).
+    const prospectsRes = await send('get', `${base}/exports/prospects`, admin).expect(200);
     assert.match(prospectsRes.headers['content-type'], /^text\/csv/);
     assert.match(prospectsRes.headers['content-disposition'], /bizzlab-prospects-\d{4}-\d{2}-\d{2}\.csv/);
     assert.ok(prospectsRes.text.includes('"\'=HYPERLINK(""http://evil"")"'));
@@ -158,15 +167,28 @@ describe('csv export dan formula injection', () => {
     assert.ok(p1.id);
 
     // Export projects dengan filter category=pro_bono.
-    const proBonoRes = await send('get', `${base}/exports/projects?category=pro_bono`, member).expect(200);
+    const proBonoRes = await send('get', `${base}/exports/projects?category=pro_bono`, admin).expect(200);
     assert.ok(proBonoRes.text.includes('Pro Bono Export'));
     assert.ok(!proBonoRes.text.includes('Website Export'));
 
     // Export payments dengan filter paymentStatus=partial.
-    const paymentsRes = await send('get', `${base}/exports/payments?paymentStatus=partial`, member).expect(200);
+    const paymentsRes = await send('get', `${base}/exports/payments?paymentStatus=partial`, owner).expect(200);
     assert.ok(paymentsRes.text.includes('Website Export'));
     assert.ok(paymentsRes.text.includes('4000000,6000000'));
     assert.ok(!paymentsRes.text.includes('Pro Bono Export'));
+
+    // Semua ekspor tercatat di AuditLog.
+    const exportLogs = await AuditLog.find({ workspaceId, entityType: 'export' })
+      .sort({ createdAt: 1 })
+      .lean();
+    assert.deepEqual(
+      exportLogs.map((l) => [l.action, l.metadata.rowCount]),
+      [
+        ['export.prospects', 1],
+        ['export.projects', 1],
+        ['export.payments', 1],
+      ],
+    );
 
     // Isolasi workspace & validasi query ketat.
     await send('get', `${base}/exports/prospects`, outsider).expect(404);

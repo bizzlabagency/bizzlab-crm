@@ -3,9 +3,11 @@ import { z } from 'zod';
 import { PAYMENT_METHODS, PAYMENT_STATUSES } from '../models/payment.js';
 import { PROJECT_CATEGORIES } from '../models/project.js';
 
+const MAX_MONETARY_VALUE = 1_000_000_000_000_000;
+
 const fields = {
   label: z.string().trim().min(1).max(100),
-  amount: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  amount: z.number().int().min(1).max(MAX_MONETARY_VALUE),
   paidAt: z.iso.datetime({ offset: true }).transform((v) => new Date(v)),
   method: z.enum(PAYMENT_METHODS),
   notes: z.string().trim().max(1000),

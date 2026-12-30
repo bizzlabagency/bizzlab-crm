@@ -165,6 +165,42 @@ export function buildPasswordResetMessage(input: {
   return { to: input.to, subject, html, text };
 }
 
+export function buildPasswordChangedMessage(input: {
+  to: string;
+  name: string;
+  appPublicUrl: string;
+}): EmailMessage {
+  const safeName = escapeHtml(input.name);
+  const subject = 'Password akun Anda telah diubah — BizzLab CRM';
+  const resetUrl = `${input.appPublicUrl}/forgot-password`;
+
+  const html = renderLayout({
+    appPublicUrl: input.appPublicUrl,
+    title: 'Password akun Anda diperbarui',
+    preheader: 'Notifikasi keamanan: password akun BizzLab CRM Anda baru saja diubah.',
+    bodyHtml: `
+      <p style="margin:0 0 12px;font-size:14px;line-height:1.6;color:#141a2a;">Halo ${safeName},</p>
+      <p style="margin:0;font-size:14px;line-height:1.6;color:#5b6478;">
+        Password akun BizzLab CRM Anda baru saja berhasil diubah dan semua sesi di perangkat lain telah dikeluarkan. Jika Anda yang melakukan perubahan ini, Anda tidak perlu melakukan tindakan apa pun.
+      </p>
+    `,
+    ctaLabel: 'Amankan Akun (Reset Password)',
+    ctaUrl: resetUrl,
+    footerNote:
+      'Jika Anda tidak merasa mengubah password, segera klik tombol di atas untuk mengatur ulang password akun Anda.',
+  });
+
+  const text = [
+    `Halo ${input.name},`,
+    '',
+    'Password akun BizzLab CRM Anda baru saja berhasil diubah dan semua sesi di perangkat lain telah dikeluarkan.',
+    'Jika Anda tidak merasa melakukan perubahan ini, segera atur ulang password Anda melalui tautan berikut:',
+    resetUrl,
+  ].join('\n');
+
+  return { to: input.to, subject, html, text };
+}
+
 export function buildWorkspaceInviteMessage(input: {
   to: string;
   workspaceName: string;

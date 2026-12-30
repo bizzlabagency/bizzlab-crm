@@ -1,4 +1,4 @@
-import mongoose, { type ClientSession, type Types } from 'mongoose';
+import mongoose, { type ClientSession, type PipelineStage, type Types } from 'mongoose';
 
 import { Membership, type Role } from '../models/membership.js';
 import {
@@ -43,7 +43,7 @@ interface Actor {
   actorId: string;
 }
 
-const nameCollator = new Intl.Collator('id', { sensitivity: 'base' });
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const numberId = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 const formatRupiah = (value: number) =>
   value < 0 ? `-Rp${numberId.format(Math.abs(value))}` : `Rp${numberId.format(value)}`;
@@ -182,117 +182,218 @@ export async function listWorkspacePayments(
   query: ListWorkspacePaymentsQuery,
 ) {
   const { q, paymentStatus, category, sort, page, limit } = query;
+  const wsObjectId = new mongoose.Types.ObjectId(workspaceId);
 
-  const [projects, aggregates] = await Promise.all([
-    Project.find({ workspaceId, deletedAt: null })
-      .select('_id name company category value currency updatedAt')
-      .lean<
-        Array<
-          Pick<
-            ProjectRecord,
-            '_id' | 'name' | 'company' | 'category' | 'value' | 'currency' | 'updatedAt'
-          >
-        >
-      >(),
-    Payment.aggregate<{
-      _id: Types.ObjectId;
+  const filterMatch: Record<string, unknown> = {};
+  if (category) filterMatch.category = category;
+  if (paymentStatus) filterMatch.paymentStatus = paymentStatus;
+  if (q) {
+    const regex = { $regex: escapeRegex(q), $options: 'i' };
+    filterMatch.$or = [{ projectName: regex }, { company: regex }];
+  }
+
+  const sortStage: Record<string, 1 | -1> =
+    sort === 'name'
+      ? { projectName: 1, _id: 1 }
+      : sort === 'value'
+        ? { value: -1, updatedAt: -1, _id: -1 }
+        : sort === 'paid'
+          ? { totalPaid: -1, updatedAt: -1, _id: -1 }
+          : sort === 'outstanding'
+            ? { outstandingBalance: -1, updatedAt: -1, _id: -1 }
+            : { updatedAt: -1, _id: -1 };
+
+  const baseStages: PipelineStage[] = [
+    { $match: { workspaceId: wsObjectId, deletedAt: null } },
+    {
+      $lookup: {
+        from: Payment.collection.name,
+        let: { pid: '$_id' },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $and: [
+                  { $eq: ['$workspaceId', wsObjectId] },
+                  { $eq: ['$projectId', '$$pid'] },
+                  { $eq: ['$deletedAt', null] },
+                ],
+              },
+            },
+          },
+          {
+            $group: {
+              _id: null,
+              totalPaid: { $sum: '$amount' },
+              paymentCount: { $sum: 1 },
+              lastPaidAt: { $max: '$paidAt' },
+            },
+          },
+        ],
+        as: 'payAgg',
+      },
+    },
+    {
+      $addFields: {
+        payDoc: { $arrayElemAt: ['$payAgg', 0] },
+      },
+    },
+    {
+      $addFields: {
+        rawTotalPaid: { $ifNull: ['$payDoc.totalPaid', 0] },
+        isNaPayment: {
+          $or: [{ $eq: ['$category', 'pro_bono'] }, { $eq: ['$value', 0] }],
+        },
+      },
+    },
+    {
+      $addFields: {
+        clampedPaid: { $max: [0, '$rawTotalPaid'] },
+      },
+    },
+    {
+      $project: {
+        _id: 1,
+        projectName: '$name',
+        company: 1,
+        category: 1,
+        value: 1,
+        currency: 1,
+        updatedAt: 1,
+        totalPaid: { $cond: ['$isNaPayment', 0, '$clampedPaid'] },
+        outstandingBalance: {
+          $cond: [
+            '$isNaPayment',
+            0,
+            { $max: [0, { $subtract: ['$value', '$clampedPaid'] }] },
+          ],
+        },
+        paymentStatus: {
+          $cond: [
+            '$isNaPayment',
+            'n_a',
+            {
+              $cond: [
+                { $eq: ['$clampedPaid', 0] },
+                'unpaid',
+                {
+                  $cond: [{ $lt: ['$clampedPaid', '$value'] }, 'partial', 'paid'],
+                },
+              ],
+            },
+          ],
+        },
+        paymentCount: {
+          $cond: [
+            { $eq: ['$category', 'pro_bono'] },
+            0,
+            { $ifNull: ['$payDoc.paymentCount', 0] },
+          ],
+        },
+        lastPaidAt: {
+          $cond: [
+            { $eq: ['$category', 'pro_bono'] },
+            null,
+            { $ifNull: ['$payDoc.lastPaidAt', null] },
+          ],
+        },
+      },
+    },
+  ];
+
+  const filterPipeline: PipelineStage.FacetPipelineStage[] =
+    Object.keys(filterMatch).length > 0 ? [{ $match: filterMatch }] : [];
+
+  const agg = Project.aggregate<{
+    summary: Array<{
+      totalProjectValue: number;
       totalPaid: number;
+      totalOutstanding: number;
+      unpaid: number;
+      partial: number;
+      paid: number;
+      n_a: number;
+    }>;
+    total: Array<{ count: number }>;
+    items: Array<{
+      _id: Types.ObjectId;
+      projectName: string;
+      company: string;
+      category: ProjectCategory;
+      value: number;
+      currency: string;
+      totalPaid: number;
+      outstandingBalance: number;
+      paymentStatus: PaymentStatus;
       paymentCount: number;
       lastPaidAt: Date | null;
-    }>([
-      {
-        $match: {
-          workspaceId: new mongoose.Types.ObjectId(workspaceId),
-          deletedAt: null,
-        },
+    }>;
+  }>([
+    ...baseStages,
+    {
+      $facet: {
+        summary: [
+          {
+            $group: {
+              _id: null,
+              totalProjectValue: { $sum: '$value' },
+              totalPaid: { $sum: '$totalPaid' },
+              totalOutstanding: { $sum: '$outstandingBalance' },
+              unpaid: {
+                $sum: { $cond: [{ $eq: ['$paymentStatus', 'unpaid'] }, 1, 0] },
+              },
+              partial: {
+                $sum: { $cond: [{ $eq: ['$paymentStatus', 'partial'] }, 1, 0] },
+              },
+              paid: {
+                $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, 1, 0] },
+              },
+              n_a: {
+                $sum: { $cond: [{ $eq: ['$paymentStatus', 'n_a'] }, 1, 0] },
+              },
+            },
+          },
+        ],
+        total: [...filterPipeline, { $count: 'count' }],
+        items: [
+          ...filterPipeline,
+          { $sort: sortStage },
+          { $skip: (page - 1) * limit },
+          { $limit: limit },
+          { $project: { updatedAt: 0 } },
+        ],
       },
-      {
-        $group: {
-          _id: '$projectId',
-          totalPaid: { $sum: '$amount' },
-          paymentCount: { $sum: 1 },
-          lastPaidAt: { $max: '$paidAt' },
-        },
-      },
-    ]),
+    },
   ]);
 
-  const byProject = new Map(aggregates.map((row) => [row._id.toString(), row]));
+  if (sort === 'name') {
+    agg.collation({ locale: 'id', strength: 2 });
+  }
+
+  const [facet] = await agg;
+  const s = facet?.summary[0];
 
   const summary = {
-    totalProjectValue: 0,
-    totalPaid: 0,
-    totalOutstanding: 0,
+    totalProjectValue: s?.totalProjectValue ?? 0,
+    totalPaid: s?.totalPaid ?? 0,
+    totalOutstanding: s?.totalOutstanding ?? 0,
     counts: {
-      unpaid: 0,
-      partial: 0,
-      paid: 0,
-      n_a: 0,
+      unpaid: s?.unpaid ?? 0,
+      partial: s?.partial ?? 0,
+      paid: s?.paid ?? 0,
+      n_a: s?.n_a ?? 0,
     },
   };
 
-  const allItems = projects.map((project) => {
-    const agg = byProject.get(project._id.toString());
-    const financial = computePaymentSummary(project, agg?.totalPaid ?? 0);
-
-    summary.totalProjectValue += project.value;
-    summary.totalPaid += financial.totalPaid;
-    summary.totalOutstanding += financial.outstandingBalance;
-    summary.counts[financial.paymentStatus] += 1;
-
-    return {
-      projectId: project._id.toString(),
-      projectName: project.name,
-      company: project.company,
-      category: project.category,
-      value: project.value,
-      currency: project.currency,
-      totalPaid: financial.totalPaid,
-      outstandingBalance: financial.outstandingBalance,
-      paymentStatus: financial.paymentStatus,
-      paymentCount: project.category === 'pro_bono' ? 0 : (agg?.paymentCount ?? 0),
-      lastPaidAt: project.category === 'pro_bono' ? null : (agg?.lastPaidAt ?? null),
-      updatedAt: project.updatedAt,
-    };
-  });
-
-  const keyword = q?.toLowerCase();
-  const filtered = allItems.filter((item) => {
-    if (category && item.category !== category) return false;
-    if (paymentStatus && item.paymentStatus !== paymentStatus) return false;
-    if (
-      keyword &&
-      !item.projectName.toLowerCase().includes(keyword) &&
-      !item.company.toLowerCase().includes(keyword)
-    ) {
-      return false;
-    }
-    return true;
-  });
-
-  filtered.sort((a, b) => {
-    if (sort === 'name') {
-      return nameCollator.compare(a.projectName, b.projectName) || a.projectId.localeCompare(b.projectId);
-    }
-    if (sort === 'value') {
-      return b.value - a.value || b.updatedAt.getTime() - a.updatedAt.getTime();
-    }
-    if (sort === 'paid') {
-      return b.totalPaid - a.totalPaid || b.updatedAt.getTime() - a.updatedAt.getTime();
-    }
-    if (sort === 'outstanding') {
-      return b.outstandingBalance - a.outstandingBalance || b.updatedAt.getTime() - a.updatedAt.getTime();
-    }
-    return b.updatedAt.getTime() - a.updatedAt.getTime() || b.projectId.localeCompare(a.projectId);
-  });
-
-  const start = (page - 1) * limit;
-  const items = filtered.slice(start, start + limit).map(({ updatedAt: _u, ...item }) => item);
+  const items = (facet?.items ?? []).map(({ _id, ...item }) => ({
+    projectId: _id.toString(),
+    ...item,
+  }));
 
   return {
     summary,
     items,
-    total: filtered.length,
+    total: facet?.total[0]?.count ?? 0,
     page,
     limit,
   };

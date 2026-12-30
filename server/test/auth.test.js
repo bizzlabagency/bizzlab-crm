@@ -232,9 +232,37 @@ describe('authentication', () => {
     await post(app, '/login', credentials).expect(200);
   });
 
-  test('anti-squatting: register ulang email yang BELUM terverifikasi menimpa password & kirim token baru setelah cooldown', async () => {
+  test('anti-pre-hijacking: register ulang dalam grace period TIDAK menimpa password, dan hanya boleh diambil ulang setelah lewat 24 jam + token kedaluwarsa', async () => {
     const { app, sent } = buildWithMailer({
-      RESEND_VERIFICATION_COOLDOWN_SECONDS: 0,
+      RESEND_VERIFICATION_COOLDOWN_SECONDS: 60,
+      UNVERIFIED_RECLAIM_HOURS: 24,
+    });
+
+    // Korban mendaftar pertama kali.
+    await post(app, '/register', account).expect(202);
+    assert.equal(sent.length, 1);
+    const victimToken = extractToken(sent[0].text, '/verify-email');
+
+    // Penyerang mencoba menimpa akun yang belum diverifikasi dalam jendela cooldown/grace period.
+    await post(app, '/register', {
+      ...account,
+      name: 'Penyerang',
+      password: 'password-penyerang-1234',
+    }).expect(202);
+    assert.equal(sent.length, 1);
+
+    // Korban mengklik token verifikasi miliknya -> akun tetap memakai password korban, BUKAN penyerang!
+    await post(app, '/verify-email', { token: victimToken }).expect(200);
+    await post(app, '/login', {
+      email: account.email,
+      password: 'password-penyerang-1234',
+    }).expect(401);
+    await post(app, '/login', credentials).expect(200);
+  });
+
+  test('anti-squatting aman: akun belum terverifikasi yang sudah >24 jam dan tokennya kedaluwarsa boleh diambil ulang dengan invalidasi token lama', async () => {
+    const { app, sent } = buildWithMailer({
+      UNVERIFIED_RECLAIM_HOURS: 24,
     });
 
     await post(app, '/register', {
@@ -244,12 +272,20 @@ describe('authentication', () => {
 
     const oldToken = extractToken(sent[0].text, '/verify-email');
 
+    // Simulasikan akun sudah tua (>24 jam) dan token verifikasi lama sudah kedaluwarsa.
+    const oldDate = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    await User.collection.updateOne(
+      { email: account.email },
+      { $set: { createdAt: oldDate, updatedAt: oldDate } },
+    );
+    await AuthToken.updateMany({}, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+
     await post(app, '/register', account).expect(202);
     assert.equal(sent.length, 2);
     assert.equal(await User.countDocuments(), 1);
 
     const newToken = extractToken(sent[1].text, '/verify-email');
-    // Token lama sudah diganti.
+    // Token lama tetap ditolak (kedaluwarsa + credentialVersion sudah naik).
     await post(app, '/verify-email', { token: oldToken }).expect(400);
     await post(app, '/verify-email', { token: newToken }).expect(200);
 
@@ -439,7 +475,7 @@ describe('authentication', () => {
     );
   });
 
-  test('cookie memakai atribut Secure di production', async () => {
+  test('cookie memakai atribut Secure di production atau saat APP_PUBLIC_URL HTTPS', async () => {
     const { app, sent } = buildWithMailer({ NODE_ENV: 'production' });
 
     await registerAndVerify(app, sent);
@@ -448,6 +484,15 @@ describe('authentication', () => {
       .expect(200);
 
     for (const c of res.headers['set-cookie']) {
+      assert.match(c, /; Secure/);
+    }
+
+    const { app: httpsStaging } = buildWithMailer({
+      NODE_ENV: 'test',
+      APP_PUBLIC_URL: 'https://staging.bizzlabcrm.com',
+    });
+    const stagingRes = await post(httpsStaging, '/login', credentials).expect(200);
+    for (const c of stagingRes.headers['set-cookie']) {
       assert.match(c, /; Secure/);
     }
   });
@@ -630,6 +675,62 @@ describe('authentication', () => {
     const res = await attempt().expect(429);
 
     assert.equal(res.body.error.code, 'RATE_LIMITED');
+  });
+
+  test('change-password memiliki rate limit, membatalkan reset token lama, dan mengirim email notifikasi', async () => {
+    const { app, sent } = buildWithMailer({
+      AUTH_RATE_LIMIT_MAX: 2,
+      RESEND_VERIFICATION_COOLDOWN_SECONDS: 0,
+    });
+
+    const cookie = await login(app, sent);
+
+    // Minta token reset password sebelum user mengganti password.
+    await post(app, '/forgot-password', { email: account.email }).expect(202);
+    const pendingResetToken = extractToken(sent.at(-1).text, '/reset-password');
+
+    // Ganti password melalui change-password -> token reset lama harus ikut batal & email notifikasi terkirim.
+    const sentBefore = sent.length;
+    const changed = await post(
+      app,
+      '/change-password',
+      {
+        currentPassword: account.password,
+        newPassword: 'kata-sandi-baru-aman-999',
+      },
+      cookie,
+    ).expect(200);
+    const freshCookie = cookiesOf(changed);
+
+    assert.equal(sent.length, sentBefore + 1);
+    assert.match(sent.at(-1).subject, /diubah/i);
+
+    await post(app, '/reset-password', {
+      token: pendingResetToken,
+      password: 'password-ambil-alih-123',
+    }).expect(400);
+
+    // Percobaan ke-2 diizinkan (gagal 401), percobaan ke-3 terkena rate limit 429.
+    await post(
+      app,
+      '/change-password',
+      {
+        currentPassword: 'password-salah-banget',
+        newPassword: 'kata-sandi-baru-aman-888',
+      },
+      freshCookie,
+    ).expect(401);
+
+    const limited = await post(
+      app,
+      '/change-password',
+      {
+        currentPassword: 'password-salah-banget',
+        newPassword: 'kata-sandi-baru-aman-777',
+      },
+      freshCookie,
+    ).expect(429);
+    assert.equal(limited.body.error.code, 'RATE_LIMITED');
   });
 
   test('env validasi menolak MAIL_PROVIDER=resend tanpa RESEND_API_KEY', () => {

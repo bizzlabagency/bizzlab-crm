@@ -11,6 +11,7 @@ export interface AuthTokenFields {
   userId: Types.ObjectId;
   purpose: AuthTokenPurpose;
   tokenHash: string;
+  credentialVersion: number;
   expiresAt: Date;
   usedAt: Date | null;
 }
@@ -36,6 +37,10 @@ const authTokenSchema = new mongoose.Schema<AuthTokenFields>(
       type: String,
       required: true,
       unique: true,
+    },
+    credentialVersion: {
+      type: Number,
+      default: 0,
     },
     expiresAt: {
       type: Date,

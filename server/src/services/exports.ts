@@ -42,10 +42,15 @@ async function loadUserNames(ids: readonly (string | null)[]): Promise<Map<strin
   return new Map(users.map((u) => [String(u._id), u.name]));
 }
 
+export interface CsvExportResult {
+  csv: string;
+  rowCount: number;
+}
+
 export async function exportProspectsCsv(
   workspaceId: string,
   query: Omit<ListProspectsQuery, 'page' | 'limit'>,
-): Promise<string> {
+): Promise<CsvExportResult> {
   const [{ prospects }, stages, categories] = await Promise.all([
     listProspects(workspaceId, { ...query, page: 1, limit: MAX_EXPORT_ROWS }),
     Stage.find({ workspaceId }).select('_id name').lean(),
@@ -84,13 +89,13 @@ export async function exportProspectsCsv(
     formatDate(p.updatedAt),
   ]);
 
-  return buildCsv(headers, rows);
+  return { csv: buildCsv(headers, rows), rowCount: rows.length };
 }
 
 export async function exportProjectsCsv(
   workspaceId: string,
   query: Omit<ListProjectsQuery, 'page' | 'limit'>,
-): Promise<string> {
+): Promise<CsvExportResult> {
   const [{ projects }, statuses, categories] = await Promise.all([
     listProjects(workspaceId, { ...query, page: 1, limit: MAX_EXPORT_ROWS }),
     ProjectStatus.find({ workspaceId }).select('_id name').lean(),
@@ -129,13 +134,13 @@ export async function exportProjectsCsv(
     formatDate(p.updatedAt),
   ]);
 
-  return buildCsv(headers, rows);
+  return { csv: buildCsv(headers, rows), rowCount: rows.length };
 }
 
 export async function exportPaymentsCsv(
   workspaceId: string,
   query: Omit<ListWorkspacePaymentsQuery, 'page' | 'limit'>,
-): Promise<string> {
+): Promise<CsvExportResult> {
   const { items } = await listWorkspacePayments(workspaceId, {
     ...query,
     page: 1,
@@ -166,5 +171,5 @@ export async function exportPaymentsCsv(
     formatDate(item.lastPaidAt),
   ]);
 
-  return buildCsv(headers, rows);
+  return { csv: buildCsv(headers, rows), rowCount: rows.length };
 }

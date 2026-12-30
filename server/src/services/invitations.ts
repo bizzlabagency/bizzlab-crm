@@ -7,6 +7,7 @@ import { Membership, type Role } from '../models/membership.js';
 import { User } from '../models/user.js';
 import { Workspace } from '../models/workspace.js';
 import { AppError } from '../utils/app-error.js';
+import { recordAudit } from './audit.js';
 import { assertCanInviteMembers } from './entitlements.js';
 
 const TTL_MS = 7 * 86_400_000;
@@ -93,6 +94,21 @@ export async function createInvitation(input: {
       ],
       { session },
     );
+
+    await recordAudit(
+      {
+        workspaceId,
+        actorId,
+        action: 'invitation.created',
+        entityType: 'invitation',
+        entityId: id,
+        changes: {
+          email: { before: null, after: email },
+          role: { before: null, after: role },
+        },
+      },
+      session,
+    );
   });
 
   return { id: id.toString(), email, role, expiresAt, token };
@@ -138,6 +154,21 @@ export async function revokeInvitation(input: {
     if (!actor || !canManage(actor, invitation.role)) throw forbidden();
 
     await Invitation.deleteOne({ _id: invitation._id }, { session });
+
+    await recordAudit(
+      {
+        workspaceId,
+        actorId,
+        action: 'invitation.revoked',
+        entityType: 'invitation',
+        entityId: invitation._id,
+        changes: {
+          email: { before: invitation.email, after: null },
+          role: { before: invitation.role, after: null },
+        },
+      },
+      session,
+    );
   });
 }
 
@@ -185,6 +216,21 @@ export async function acceptInvitation(input: {
       { _id: invitation._id },
       { $set: { acceptedAt: new Date() } },
       { session },
+    );
+
+    await recordAudit(
+      {
+        workspaceId: invitation.workspaceId,
+        actorId: userId,
+        action: 'invitation.accepted',
+        entityType: 'invitation',
+        entityId: invitation._id,
+        changes: {
+          role: { before: null, after: invitation.role },
+        },
+        metadata: { invitedBy: invitation.invitedBy },
+      },
+      session,
     );
 
     workspaceId = invitation.workspaceId.toString();

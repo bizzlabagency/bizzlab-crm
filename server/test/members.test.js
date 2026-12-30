@@ -8,6 +8,7 @@ import request from 'supertest';
 import { createApp } from '../dist/app.js';
 import { loadEnv } from '../dist/config/env.js';
 import { connectDatabase, disconnectDatabase } from '../dist/db/mongoose.js';
+import { AuditLog } from '../dist/models/audit-log.js';
 import { Membership } from '../dist/models/membership.js';
 import { Session } from '../dist/models/session.js';
 import { User } from '../dist/models/user.js';
@@ -24,7 +25,7 @@ const app = createApp({
   logger,
   isReady: async () => true,
 });
-const models = [User, Session, Workspace, Membership];
+const models = [User, Session, Workspace, Membership, AuditLog];
 
 const send = (method, path, cookie, body) =>
   request(app)
@@ -69,7 +70,13 @@ describe('members', () => {
   });
 
   beforeEach(async () => {
-    for (const model of models) await model.deleteMany({});
+    for (const model of models) {
+      if (model === AuditLog) {
+        await AuditLog.collection.deleteMany({});
+      } else {
+        await model.deleteMany({});
+      }
+    }
   });
 
   after(disconnectDatabase);
@@ -123,18 +130,58 @@ describe('members', () => {
     await send('patch', `${base}/${owner.id}`, owner.cookie, { role: 'member' }).expect(409);
   });
 
-  test('dua owner saling menurunkan bersamaan, satu tetap owner', async () => {
+  test('billing owner tidak dapat diturunkan atau dikeluarkan oleh co-owner, dan perubahan anggota tercatat di audit log', async () => {
+    const { users: [billingOwner, coOwner, member], base } =
+      await setup('owner', 'owner', 'member');
+
+    // Co-owner tidak boleh menurunkan atau mengeluarkan Billing Owner.
+    const demoteBilling = await send('patch', `${base}/${billingOwner.id}`, coOwner.cookie, {
+      role: 'member',
+    }).expect(403);
+    assert.equal(demoteBilling.body.error.code, 'BILLING_OWNER_PROTECTED');
+
+    const removeBilling = await send(
+      'delete',
+      `${base}/${billingOwner.id}`,
+      coOwner.cookie,
+    ).expect(403);
+    assert.equal(removeBilling.body.error.code, 'BILLING_OWNER_PROTECTED');
+
+    // Billing Owner juga tidak dapat mengeluarkan diri sendiri secara langsung.
+    const selfLeaveBilling = await send(
+      'delete',
+      `${base}/${billingOwner.id}`,
+      billingOwner.cookie,
+    ).expect(403);
+    assert.equal(selfLeaveBilling.body.error.code, 'BILLING_OWNER_PROTECTED');
+
+    // Billing Owner tetap dapat menurunkan dan mengeluarkan co-owner maupun member.
+    await send('patch', `${base}/${coOwner.id}`, billingOwner.cookie, { role: 'admin' }).expect(204);
+    await send('delete', `${base}/${member.id}`, billingOwner.cookie).expect(204);
+
+    const logs = await AuditLog.find({ entityType: 'membership' }).sort({ createdAt: 1 }).lean();
+    assert.deepEqual(
+      logs.map((l) => l.action),
+      ['member.role_changed', 'member.removed'],
+    );
+  });
+
+  test('dua co-owner saling menurunkan bersamaan, billing owner tetap aman', async () => {
     for (let round = 0; round < 5; round++) {
-      for (const model of models) await model.deleteMany({});
-      const { users: [a, b], base } = await setup('owner', 'owner');
+      for (const model of models) {
+        if (model === AuditLog) await AuditLog.collection.deleteMany({});
+        else await model.deleteMany({});
+      }
+      const { users: [billingOwner, b, c], base } = await setup('owner', 'owner', 'owner');
 
       const results = await Promise.all([
-        send('patch', `${base}/${b.id}`, a.cookie, { role: 'member' }),
-        send('patch', `${base}/${a.id}`, b.cookie, { role: 'member' }),
+        send('patch', `${base}/${c.id}`, b.cookie, { role: 'member' }),
+        send('patch', `${base}/${b.id}`, c.cookie, { role: 'member' }),
       ]);
 
-      assert.equal(results.filter((r) => r.status === 204).length, 1);
-      assert.equal(await Membership.countDocuments({ role: 'owner' }), 1);
+      assert.ok(results.some((r) => r.status === 204));
+      const billingMembership = await Membership.findOne({ userId: billingOwner.id }).lean();
+      assert.equal(billingMembership?.role, 'owner');
     }
   });
 });

@@ -35,6 +35,8 @@ const invitationSchema = new mongoose.Schema<InvitationFields>(
 );
 
 invitationSchema.index({ workspaceId: 1, email: 1 });
+// Hapus otomatis undangan lama 30 hari setelah kedaluwarsa agar koleksi tetap rapi.
+invitationSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 30 * 86_400 });
 
 export const Invitation = mongoose.model<InvitationFields>(
   'Invitation',

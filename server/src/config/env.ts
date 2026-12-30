@@ -52,6 +52,33 @@ const schema = z
       .min(0)
       .max(600)
       .default(60),
+    UNVERIFIED_RECLAIM_HOURS: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(720)
+      .default(24),
+    AUTH_EMAIL_DAILY_LIMIT: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .default(10),
+    INVITE_RATE_LIMIT_MAX: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(20),
+    EXPORT_RATE_LIMIT_MAX: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(20),
+    REPORT_RATE_LIMIT_MAX: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(60),
     SERVE_WEB: envBoolean,
     WEB_DIST_DIR: z.string().trim().min(1).optional(),
   })

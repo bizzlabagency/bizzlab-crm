@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 import { Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import mongoose, { type Types } from 'mongoose';
 
 import type { AppEnv } from '../config/env.js';
@@ -253,10 +254,26 @@ export function workspaceRouter({ env, mailer }: { env: AppEnv; mailer: Mailer }
     },
   );
 
+  const inviteLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    limit: env.INVITE_RATE_LIMIT_MAX,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    keyGenerator: (req) => `invite:${req.workspace!.id}`,
+    handler: () => {
+      throw new AppError(
+        429,
+        'RATE_LIMITED',
+        'Terlalu banyak pengiriman undangan. Coba lagi beberapa saat lagi',
+      );
+    },
+  });
+
   router.post(
     '/:workspaceId/invitations',
     requireWorkspace,
     requireRole('owner', 'admin'),
+    inviteLimiter,
     validate({ body: inviteBody }),
     async (req, res) => {
       const { email, role } = req.validated?.body as InviteBody;
@@ -335,8 +352,8 @@ export function workspaceRouter({ env, mailer }: { env: AppEnv; mailer: Mailer }
   router.use('/:workspaceId/project-statuses', requireWorkspace, projectStatusRouter());
   router.use('/:workspaceId/projects', requireWorkspace, projectRouter());
   router.use('/:workspaceId/payments', requireWorkspace, workspacePaymentRouter());
-  router.use('/:workspaceId/reports', requireWorkspace, reportRouter());
-  router.use('/:workspaceId/exports', requireWorkspace, exportRouter());
+  router.use('/:workspaceId/reports', requireWorkspace, reportRouter(env));
+  router.use('/:workspaceId/exports', requireWorkspace, exportRouter(env));
   router.use('/:workspaceId/notifications', requireWorkspace, notificationRouter());
 
   return router;

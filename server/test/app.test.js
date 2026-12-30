@@ -50,6 +50,7 @@ test('404 berformat konsisten dengan header keamanan', async () => {
   assert.equal(res.body.error.code, 'NOT_FOUND');
   assert.equal(res.body.error.requestId, res.headers['x-request-id']);
   assert.equal(res.headers['x-content-type-options'], 'nosniff');
+  assert.match(res.headers['permissions-policy'], /camera=\(\)/);
   assert.equal(res.headers['x-powered-by'], undefined);
 });
 

@@ -1,4 +1,6 @@
-import { Router } from 'express';
+import { createHmac } from 'node:crypto';
+
+import { Router, type Request } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import mongoose from 'mongoose';
 
@@ -38,12 +40,14 @@ import {
 
 import {
   consumeAuthToken,
+  hasActiveAuthToken,
   invalidateUserTokens,
   isWithinTokenCooldown,
   issueAuthToken,
 } from '../services/auth-tokens.js';
 import { createPlanLimitError } from '../services/entitlements.js';
 import {
+  buildPasswordChangedMessage,
   buildPasswordResetMessage,
   buildVerifyEmailMessage,
 } from '../services/email-templates.js';
@@ -84,11 +88,14 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
     limit: number,
     options: {
       identifier: string;
+      windowMs?: number;
       skipSuccessfulRequests?: boolean;
+      keyGenerator?: (req: Request) => string;
+      skip?: (req: Request) => boolean;
     } = { identifier: 'default' },
   ) =>
     rateLimit({
-      windowMs: 15 * 60 * 1000,
+      windowMs: options.windowMs ?? 15 * 60 * 1000,
       limit,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
@@ -102,14 +109,32 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
       ...options,
     });
 
+  const emailKey = (scope: string, raw: unknown): string => {
+    const normalized = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+    return createHmac('sha256', env.SESSION_SECRET)
+      .update(`rl:${scope}:${normalized}`)
+      .digest('hex');
+  };
+
+  const hasBodyEmail = (raw: unknown): boolean =>
+    typeof raw === 'string' && raw.trim().length > 0;
+
   const registerLimiter = limiter(env.AUTH_RATE_LIMIT_MAX, {
     identifier: 'register',
   });
 
-  // Hanya login gagal yang dihitung.
+  // Hanya login gagal yang dihitung (per IP + per akun untuk menahan serangan terdistribusi).
   const loginLimiter = limiter(env.AUTH_RATE_LIMIT_MAX, {
     identifier: 'login',
     skipSuccessfulRequests: true,
+  });
+
+  const loginAccountLimiter = limiter(env.AUTH_RATE_LIMIT_MAX * 2, {
+    identifier: 'login-account',
+    skipSuccessfulRequests: true,
+    skip: (req) => !hasBodyEmail((req.body as { email?: unknown } | undefined)?.email),
+    keyGenerator: (req) =>
+      emailKey('login', (req.body as { email?: unknown } | undefined)?.email),
   });
 
   const refreshLimiter = limiter(env.AUTH_RATE_LIMIT_MAX * 6, {
@@ -124,16 +149,41 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
     identifier: 'resend-verification',
   });
 
+  const resendDailyEmailLimiter = limiter(env.AUTH_EMAIL_DAILY_LIMIT, {
+    identifier: 'resend-daily-email',
+    windowMs: 24 * 60 * 60 * 1000,
+    skip: (req) => !hasBodyEmail((req.body as { email?: unknown } | undefined)?.email),
+    keyGenerator: (req) =>
+      emailKey('resend', (req.body as { email?: unknown } | undefined)?.email),
+  });
+
   const forgotPasswordLimiter = limiter(env.AUTH_RATE_LIMIT_MAX, {
     identifier: 'forgot-password',
+  });
+
+  const forgotDailyEmailLimiter = limiter(env.AUTH_EMAIL_DAILY_LIMIT, {
+    identifier: 'forgot-daily-email',
+    windowMs: 24 * 60 * 60 * 1000,
+    skip: (req) => !hasBodyEmail((req.body as { email?: unknown } | undefined)?.email),
+    keyGenerator: (req) =>
+      emailKey('forgot', (req.body as { email?: unknown } | undefined)?.email),
   });
 
   const resetPasswordLimiter = limiter(env.AUTH_RATE_LIMIT_MAX, {
     identifier: 'reset-password',
   });
 
+  const changePasswordIpLimiter = limiter(env.AUTH_RATE_LIMIT_MAX, {
+    identifier: 'change-password-ip',
+  });
+
+  const changePasswordUserLimiter = limiter(env.AUTH_RATE_LIMIT_MAX, {
+    identifier: 'change-password-user',
+    keyGenerator: (req) => `user:${req.user!.id}`,
+  });
+
   const sendVerificationEmail = async (
-    user: Pick<UserDocument, '_id' | 'name' | 'email'>,
+    user: Pick<UserDocument, '_id' | 'name' | 'email' | 'credentialVersion'>,
     log: { error: (obj: unknown, msg: string) => void },
   ) => {
     const { token } = await issueAuthToken({
@@ -141,6 +191,7 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
       userId: user._id,
       purpose: 'email_verification',
       ttlMinutes: env.EMAIL_VERIFY_TTL_MINUTES,
+      credentialVersion: user.credentialVersion ?? 0,
     });
 
     const verifyUrl = `${env.APP_PUBLIC_URL}/verify-email#token=${token}`;
@@ -177,7 +228,9 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
       // Hash tetap dilakukan sebelum pengecekan email duplikat.
       const passwordHash = await hashPassword(password);
 
-      const existing = await User.findOne({ email });
+      const existing = (await User.findOne({ email }).select(
+        '+credentialVersion',
+      )) as UserDocument | null;
 
       if (!existing) {
         try {
@@ -186,6 +239,7 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
             email,
             passwordHash,
             emailVerifiedAt: null,
+            credentialVersion: 0,
           });
           await sendVerificationEmail(created, req.log);
         } catch (error: unknown) {
@@ -199,22 +253,34 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
           }
         }
       } else if (!existing.emailVerifiedAt) {
-        // Anti-squatting: akun yang belum diverifikasi boleh ditimpa pendaftar ulang
-        // dengan nama & password baru agar email tidak dikunci permanen oleh pihak lain.
-        const updated = await User.findOneAndUpdate(
-          { _id: existing._id, emailVerifiedAt: null },
-          { $set: { name, passwordHash } },
-          { returnDocument: 'after' },
-        );
+        // Anti-pre-hijacking & anti-squatting:
+        // Akun belum terverifikasi TIDAK BOLEH ditimpa selama masih dalam masa tenggang
+        // (default 24 jam) atau selama masih memiliki token verifikasi aktif.
+        // Jika sudah lewat masa tenggang dan token lama sudah kadaluwarsa, akun boleh
+        // diambil ulang dengan menaikkan credentialVersion dan membatalkan semua token lama.
+        const reclaimWindowMs = env.UNVERIFIED_RECLAIM_HOURS * 60 * 60 * 1000;
+        const accountAgeMs = Date.now() - existing.updatedAt.getTime();
+        const hasActiveToken = await hasActiveAuthToken({
+          userId: existing._id,
+          purpose: 'email_verification',
+        });
 
-        if (updated) {
-          const inCooldown = await isWithinTokenCooldown({
-            userId: updated._id,
-            purpose: 'email_verification',
-            cooldownSeconds: env.RESEND_VERIFICATION_COOLDOWN_SECONDS,
-          });
+        if (accountAgeMs >= reclaimWindowMs && !hasActiveToken) {
+          const updated = await User.findOneAndUpdate(
+            {
+              _id: existing._id,
+              emailVerifiedAt: null,
+              updatedAt: existing.updatedAt,
+            },
+            {
+              $set: { name, passwordHash },
+              $inc: { credentialVersion: 1 },
+            },
+            { returnDocument: 'after' },
+          ).select('+credentialVersion');
 
-          if (!inCooldown) {
+          if (updated) {
+            await invalidateUserTokens(updated._id, ['email_verification']);
             await sendVerificationEmail(updated, req.log);
           }
         }
@@ -249,8 +315,11 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
         );
       }
 
-      const user = await User.findById(consumed.userId);
-      if (!user) {
+      const user = await User.findById(consumed.userId).select('+credentialVersion');
+      if (
+        !user ||
+        (consumed.credentialVersion ?? 0) !== (user.credentialVersion ?? 0)
+      ) {
         throw new AppError(
           400,
           'VERIFICATION_TOKEN_INVALID',
@@ -277,11 +346,12 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
   router.post(
     '/resend-verification',
     resendVerificationLimiter,
+    resendDailyEmailLimiter,
     validate({ body: resendVerificationBody }),
     async (req, res) => {
       const { email } = req.validated?.body as ResendVerificationBody;
 
-      const user = await User.findOne({ email });
+      const user = await User.findOne({ email }).select('+credentialVersion');
 
       if (user && !user.emailVerifiedAt) {
         const inCooldown = await isWithinTokenCooldown({
@@ -306,6 +376,7 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
   router.post(
     '/login',
     loginLimiter,
+    loginAccountLimiter,
     validate({ body: loginBody }),
     async (req, res) => {
       const body = req.validated?.body as LoginBody;
@@ -322,6 +393,10 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
       );
 
       if (!passwordValid || !user) {
+        req.log.warn(
+          { event: 'auth.login_failed', ip: req.ip, userId: user?._id.toString() ?? null },
+          'Percobaan login gagal',
+        );
         throw new AppError(
           401,
           'INVALID_CREDENTIALS',
@@ -356,6 +431,7 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
   router.post(
     '/forgot-password',
     forgotPasswordLimiter,
+    forgotDailyEmailLimiter,
     validate({ body: forgotPasswordBody }),
     async (req, res) => {
       const { email } = req.validated?.body as ForgotPasswordBody;
@@ -447,7 +523,7 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
 
         await User.updateOne(
           { _id: user._id },
-          { $set: updateFields },
+          { $set: updateFields, $inc: { credentialVersion: 1 } },
           { session },
         );
 
@@ -461,6 +537,11 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
           session,
         );
       });
+
+      req.log.info(
+        { event: 'auth.password_reset', ip: req.ip },
+        'Password berhasil direset melalui token email',
+      );
 
       clearAuthCookies(res, env);
 
@@ -594,10 +675,12 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
     },
   );
 
-  // CHANGE PASSWORD (verifikasi password lama + cabut sesi perangkat lain)
+  // CHANGE PASSWORD (verifikasi password lama + rate limit + cabut sesi & token reset)
   router.post(
     '/change-password',
+    changePasswordIpLimiter,
     authenticate(sessions),
+    changePasswordUserLimiter,
     validate({ body: changePasswordBody }),
     async (req, res) => {
       const { currentPassword, newPassword } =
@@ -611,6 +694,10 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
       );
 
       if (!passwordValid || !user) {
+        req.log.warn(
+          { event: 'auth.change_password_failed', ip: req.ip, userId: req.user!.id },
+          'Gagal mengubah password: password saat ini salah',
+        );
         throw new AppError(
           401,
           'INVALID_CREDENTIALS',
@@ -623,13 +710,38 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
       await mongoose.connection.transaction(async (session) => {
         await User.updateOne(
           { _id: user._id },
-          { $set: { passwordHash } },
+          { $set: { passwordHash }, $inc: { credentialVersion: 1 } },
           { session },
         );
 
-        // Cabut seluruh sesi lama (termasuk perangkat lain), lalu terbitkan sesi baru untuk browser ini.
+        // Cabut seluruh sesi lama (termasuk perangkat lain) dan seluruh token reset aktif.
         await Session.deleteMany({ userId: user._id }, { session });
+        await invalidateUserTokens(
+          user._id,
+          ['password_reset', 'email_verification'],
+          session,
+        );
       });
+
+      req.log.info(
+        { event: 'auth.password_changed', ip: req.ip, userId: user._id.toString() },
+        'Password pengguna berhasil diubah',
+      );
+
+      try {
+        await mailer.send(
+          buildPasswordChangedMessage({
+            to: user.email,
+            name: user.name,
+            appPublicUrl: env.APP_PUBLIC_URL,
+          }),
+        );
+      } catch (error: unknown) {
+        req.log.error(
+          { err: error, userId: user._id.toString() },
+          'Gagal mengirim email notifikasi perubahan password',
+        );
+      }
 
       const freshSession = await sessions.create(user._id);
       setAuthCookies(res, env, freshSession);
@@ -646,6 +758,10 @@ export function authRouter({ env, mailer }: AuthRouterOptions) {
     authenticate(sessions),
     async (req, res) => {
       await Session.deleteMany({ userId: req.user!.id });
+      req.log.info(
+        { event: 'auth.logout_all', ip: req.ip, userId: req.user!.id },
+        'Seluruh sesi perangkat dicabut oleh pengguna',
+      );
       clearAuthCookies(res, env);
       res.status(204).end();
     },

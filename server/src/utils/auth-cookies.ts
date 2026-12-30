@@ -13,12 +13,15 @@ interface AuthTokens {
 type CookieEnv = Pick<
   AppEnv,
   | 'NODE_ENV'
+  | 'APP_PUBLIC_URL'
   | 'ACCESS_TOKEN_TTL_MINUTES'
 >;
 
 const baseOptions = (env: CookieEnv, path: string) => ({
   httpOnly: true,
-  secure: env.NODE_ENV === 'production',
+  secure:
+    env.NODE_ENV === 'production' ||
+    env.APP_PUBLIC_URL.startsWith('https://'),
   sameSite: 'lax' as const,
   path,
 });

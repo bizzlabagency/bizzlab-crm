@@ -20,6 +20,7 @@ server/.env.*
 
 # Raw design assets, docs, tests, logs
 Bizzlab Logo
+commercial-video
 docs
 tests
 server/test
